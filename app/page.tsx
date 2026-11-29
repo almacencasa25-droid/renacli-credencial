@@ -1,5 +1,7 @@
 "use client"
 
+import NovedadesPopup from "./NovedadesPopup"
+
 import {
   FormEvent,
   UIEvent,
@@ -1332,6 +1334,7 @@ export default function HomePage() {
           background: fondoPagina,
         }}
       >
+        {estadoEfectivo.toLowerCase()==="vigente" && pasoAvisoValoracion===0 && pasoBienvenida===0 && !qrValoracion && <NovedadesPopup destino="credencial"/>}
         <section
           style={{
             width: "100%",
