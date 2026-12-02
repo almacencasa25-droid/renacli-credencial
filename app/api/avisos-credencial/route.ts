@@ -1,0 +1,41 @@
+import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
+import { createClient } from "@supabase/supabase-js"
+import { createHmac, timingSafeEqual } from "node:crypto"
+
+export const dynamic="force-dynamic"
+export const runtime="nodejs"
+const headers={"Cache-Control":"private, no-store"}
+function json(data:unknown,status=200){return NextResponse.json(data,{status,headers})}
+export async function GET(request:Request){
+ try{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,secret=process.env.SUPABASE_SECRET_KEY
+  if(!url||!secret)return json({ok:false},503)
+  const device=(request.headers.get("x-renacli-device-id")||"").trim()
+  const token=(await cookies()).get("renacli_credencial_session")?.value||""
+  const [rawId,bound,signature,...rest]=token.split(".")
+  const id=Number(rawId)
+  if(rest.length||!Number.isSafeInteger(id)||id<=0||device.length<8||device!==bound||!signature)return json({ok:false},401)
+  if(!/^[0-9a-f]{64}$/i.test(signature))return json({ok:false},401)
+  const expected=createHmac("sha256",secret).update(id+":"+device).digest()
+  if(!timingSafeEqual(Buffer.from(signature,"hex"),expected))return json({ok:false},401)
+  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+  const {data:cred,error:ec}=await db.from("credenciales_app_tecnico").select("dispositivo_id,habilitada").eq("matriculado_id",id).maybeSingle()
+  if(ec)return json({ok:false},503)
+  if(!cred||cred.habilitada!==true||cred.dispositivo_id!==device)return json({ok:false},401)
+  const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,fecha_vencimiento,acepta_reglamento,acepta_privacidad,autoriza_publicacion,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",id).maybeSingle()
+  if(em||!m)return json({ok:false},503)
+  const aceptado=m.acepta_reglamento===true&&m.acepta_privacidad===true&&!!m.fecha_aceptacion_terminos&&m.version_reglamento==="1.1"&&m.version_privacidad==="1.0"
+  let pendientes:{importe:number;enlace:string|null}[]=[]
+  if(m.fecha_vencimiento&&m.numero_matricula){
+   const {data,error}=await db.from("renacli_ordenes_pago").select("importe,enlace").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente")
+   if(error)return json({ok:false},503)
+   pendientes=(data||[]).map(o=>{
+    let enlace:string|null=null
+    try{const u=new URL(o.enlace||"");if(u.protocol==="https:"&&["www.mercadopago.com.ar","www.mercadopago.com"].includes(u.hostname)&&!u.username&&!u.password)enlace=u.href}catch{}
+    return {importe:Number(o.importe),enlace}
+   })
+  }
+  return json({ok:true,pendientes,aceptado,autorizaPublicacion:m.autoriza_publicacion===true})
+ }catch{return json({ok:false},503)}
+}
