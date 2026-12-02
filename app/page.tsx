@@ -1,6 +1,7 @@
 "use client"
 
 import NovedadesPopup from "./NovedadesPopup"
+import AvisosCredencial from "./AvisosCredencial"
 
 import {
   FormEvent,
@@ -1497,6 +1498,8 @@ export default function HomePage() {
               </div>
             </div>
 
+            <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}/>
+
             {avisoVencimiento ? (
               <div
                 style={{
@@ -2191,6 +2194,8 @@ export default function HomePage() {
               {tecnico.matricula}
             </div>
           </div>
+
+          <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}/>
 
           <h2>
             Reglamento General
