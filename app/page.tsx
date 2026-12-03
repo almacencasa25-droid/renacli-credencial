@@ -542,8 +542,8 @@ export default function HomePage() {
   const [pasoBienvenida, setPasoBienvenida] = useState<0 | 1 | 2 | 3>(0)
 
   const [estadoPdf, setEstadoPdf] = useState<
-    "sin_solicitud" | "solicitada" | "disponible"
-  >("sin_solicitud")
+    "consultando" | "disponible" | "verificada" | "no_disponible"
+  >("consultando")
   const [procesandoPdf, setProcesandoPdf] = useState(false)
   const [mensajePdf, setMensajePdf] = useState("")
 
@@ -826,19 +826,8 @@ export default function HomePage() {
           return
         }
 
-        if (
-          datos.estado === "solicitada" ||
-          datos.estado === "disponible"
-        ) {
+        if(datos.estado==="disponible"||datos.estado==="verificada"||datos.estado==="no_disponible"){
           setEstadoPdf(datos.estado)
-
-          if (datos.estado === "disponible") {
-            setMensajePdf(
-              "Tu PDF fue habilitado por RENACLI y ya está disponible para descargar."
-            )
-          }
-        } else {
-          setEstadoPdf("sin_solicitud")
         }
       } catch (error) {
         console.error(
@@ -860,13 +849,7 @@ export default function HomePage() {
 
     consultarEstadoPdf()
 
-    const intervalo =
-      estadoPdf === "solicitada"
-        ? window.setInterval(
-            consultarEstadoPdf,
-            5000
-          )
-        : null
+    const intervalo = window.setInterval(()=>{if(document.visibilityState==="visible")void consultarEstadoPdf()},15000)
 
     window.addEventListener(
       "focus",
@@ -899,7 +882,6 @@ export default function HomePage() {
     tecnico?.id,
     consentimientoGuardado,
     dispositivoId,
-    estadoPdf,
   ])
 
   async function solicitarPdf() {
@@ -922,12 +904,10 @@ export default function HomePage() {
         return
       }
 
-      setEstadoPdf(datos.estado === "disponible" ? "disponible" : "solicitada")
-      setMensajePdf(
-        datos.estado === "disponible"
-          ? "Tu PDF ya está disponible."
-          : "Solicitud enviada a RENACLI."
-      )
+      if(datos.estado==="disponible"){
+        setEstadoPdf("disponible")
+        setMensajePdf("Nuevo PDF disponible. Podés descargarlo sin aprobación administrativa.")
+      }else{setMensajePdf("Actualizá el estado del documento.")}
     } catch {
       setMensajePdf("No se pudo conectar con RENACLI.")
     } finally {
@@ -991,7 +971,8 @@ export default function HomePage() {
 
       const blob = await respuesta.blob()
       const url = URL.createObjectURL(blob)
-      const nombre = `Credencial-RENACLI-${tecnico.matricula}.pdf`
+      const codigoDocumento=respuesta.headers.get("x-renacli-document-code")||tecnico.matricula
+      const nombre = `Credencial-RENACLI-${codigoDocumento}.pdf`
 
       const archivo = new File([blob], nombre, { type: "application/pdf" })
       const navegador = navigator as Navigator & {
@@ -1018,8 +999,8 @@ export default function HomePage() {
       }
 
       setTimeout(() => URL.revokeObjectURL(url), 2000)
-      setEstadoPdf("sin_solicitud")
-      setMensajePdf("PDF entregado. Podés solicitar uno nuevo cuando lo necesites.")
+      setEstadoPdf("disponible")
+      setMensajePdf("Podés volver a descargar este mismo PDF hasta que una entidad registre su verificación.")
     } catch {
       setMensajePdf("No se pudo descargar el PDF.")
     } finally {
@@ -1695,7 +1676,7 @@ export default function HomePage() {
                 textAlign: "center",
               }}
             >
-              {estadoPdf === "sin_solicitud" ? (
+              {estadoPdf === "verificada" ? (
                 <>
                   <button
                     type="button"
@@ -1713,16 +1694,16 @@ export default function HomePage() {
                       opacity: procesandoPdf ? 0.6 : 1,
                     }}
                   >
-                    {procesandoPdf ? "Enviando..." : "Solicitar credencial PDF"}
+                    {procesandoPdf ? "Generando..." : "Solicitar nuevo PDF"}
                   </button>
                   <div style={{ marginTop: "7px", fontSize: "11px", color: "#64748b" }}>
-                    RENACLI revisará la solicitud antes de habilitar el documento.
+                    El PDF anterior ya fue verificado. Podés generar otro con un código independiente, sin aprobación administrativa.
                   </div>
                 </>
-              ) : estadoPdf === "solicitada" ? (
-                <div style={{ fontSize: "12px", fontWeight: "bold", color: "#92400e" }}>
-                  Solicitud de PDF enviada · pendiente de aprobación
-                </div>
+               ) : estadoPdf === "consultando" ? (
+                <div style={{fontSize:"12px",color:"#475569"}}>Consultando disponibilidad del PDF…</div>
+              ) : estadoPdf === "no_disponible" ? (
+                <div style={{fontSize:"12px",color:"#92400e"}}>Disponible cuando tu matrícula esté vigente y los términos aceptados.</div>
               ) : (
                 <>
                   <button
@@ -1744,7 +1725,7 @@ export default function HomePage() {
                     {procesandoPdf ? "Preparando PDF..." : "Descargar / compartir PDF"}
                   </button>
                   <div style={{ marginTop: "7px", fontSize: "11px", color: "#64748b" }}>
-                    Una vez entregado, este PDF dejará de estar disponible en la app.
+                    Podés descargar el mismo PDF las veces que necesites. Cuando una entidad registre su verificación, se habilitará la opción de solicitar otro.
                   </div>
                 </>
               )}
