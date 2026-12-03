@@ -26,9 +26,9 @@ export async function GET(request:Request){
   const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,fecha_vencimiento,acepta_reglamento,acepta_privacidad,autoriza_publicacion,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",id).maybeSingle()
   if(em||!m)return json({ok:false},503)
   const aceptado=m.acepta_reglamento===true&&m.acepta_privacidad===true&&!!m.fecha_aceptacion_terminos&&m.version_reglamento==="1.1"&&m.version_privacidad==="1.0"
-  let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean}[]=[]
+  let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean;avisoId:string|null}[]=[]
   if(m.fecha_vencimiento&&m.numero_matricula){
-   const {data,error}=await db.from("renacli_ordenes_pago").select("importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente")
+   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente")
    if(error)return json({ok:false},503)
    pendientes=(data||[]).map(o=>{
     let enlace:string|null=null
@@ -37,7 +37,7 @@ export async function GET(request:Request){
     if(o.canal_pago==="transferencia"){
       enlace=!transferenciaInformada&&typeof o.transferencia_token==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.transferencia_token)?"https://www.renacli.com.ar/pagar-transferencia/"+o.transferencia_token:null
     }
-    return {importe:Number(o.importe),enlace,transferenciaInformada}
+    return {importe:Number(o.importe),enlace,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
    })
   }
   return json({ok:true,pendientes,aceptado,autorizaPublicacion:m.autoriza_publicacion===true})
