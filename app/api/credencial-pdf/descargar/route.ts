@@ -110,198 +110,27 @@ async function autenticar(request: Request) {
       },
     )
 
-  const {
-    data: permitido,
-    error,
-  } = await supabase.rpc(
-    "vincular_dispositivo_app_tecnico",
-    {
-      p_matriculado_id:
-        matriculadoId,
-      p_dispositivo_id:
-        dispositivoId,
-    },
-  )
-
-  if (
-    error ||
-    permitido !== true
-  ) {
-    return null
-  }
-
+  const {data:cred,error}=await supabase.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",matriculadoId).maybeSingle()
+  if(error||cred?.habilitada!==true||cred.dispositivo_id!==dispositivoId)return null
   return {
     matriculadoId,
     supabase,
   }
 }
 
-export async function GET(
-  request: Request,
-) {
-  const sesion =
-    await autenticar(request)
-
-  if (!sesion) {
-    return NextResponse.json(
-      {
-        ok: false,
-        mensaje:
-          "Sesión no autorizada.",
-      },
-      {
-        status: 401,
-      },
-    )
-  }
-
-  const {
-    data: solicitud,
-    error,
-  } = await sesion.supabase
-    .from(
-      "solicitudes_credencial_pdf",
-    )
-    .select(
-      "estado, pdf_path, codigo_documento",
-    )
-    .eq(
-      "matriculado_id",
-      sesion.matriculadoId,
-    )
-    .maybeSingle()
-
-  if (
-    error ||
-    !solicitud ||
-    solicitud.estado !==
-      "disponible" ||
-    !solicitud.pdf_path
-  ) {
-    return NextResponse.json(
-      {
-        ok: false,
-        mensaje:
-          "No hay un PDF disponible para descargar.",
-      },
-      {
-        status: 404,
-      },
-    )
-  }
-
-  const {
-    data: archivo,
-    error: errorDescarga,
-  } =
-    await sesion.supabase.storage
-      .from(
-        "credenciales-pdf",
-      )
-      .download(
-        solicitud.pdf_path,
-      )
-
-  if (
-    errorDescarga ||
-    !archivo
-  ) {
-    console.error(
-      "Error descargando PDF privado:",
-      errorDescarga,
-    )
-
-    return NextResponse.json(
-      {
-        ok: false,
-        mensaje:
-          "No se pudo descargar el PDF.",
-      },
-      {
-        status: 500,
-      },
-    )
-  }
-
-  const bytes =
-    Buffer.from(
-      await archivo.arrayBuffer(),
-    )
-
-  const ahora =
-    new Date().toISOString()
-
-  const {
-    error: errorEntrega,
-  } = await sesion.supabase
-    .from(
-      "solicitudes_credencial_pdf",
-    )
-    .update({
-      estado: "entregada",
-      entregado_en: ahora,
-      updated_at: ahora,
-    })
-    .eq(
-      "matriculado_id",
-      sesion.matriculadoId,
-    )
-    .eq(
-      "estado",
-      "disponible",
-    )
-
-  if (errorEntrega) {
-    return NextResponse.json(
-      {
-        ok: false,
-        mensaje:
-          "No se pudo registrar la entrega del PDF.",
-      },
-      {
-        status: 500,
-      },
-    )
-  }
-
-  /*
-    IMPORTANTE:
-    El archivo NO se elimina del bucket.
-
-    La solicitud queda marcada como
-    "entregada", por lo que el técnico
-    no podrá volver a descargarla desde
-    el flujo normal.
-
-    El PDF permanece guardado para que
-    Administración pueda conservar y
-    consultar el documento vigente.
-  */
-
-  const nombre =
-    `Credencial-RENACLI-${
-      solicitud.codigo_documento ||
-      "tecnico"
-    }.pdf`
-
-  return new NextResponse(
-    bytes,
-    {
-      status: 200,
-      headers: {
-        "Content-Type":
-          "application/pdf",
-
-        "Content-Disposition":
-          `attachment; filename="${nombre}"`,
-
-        "Cache-Control":
-          "private, no-store, max-age=0",
-
-        "X-RENACLI-Document-Code":
-          solicitud.codigo_documento ||
-          "",
-      },
-    },
-  )
+export const dynamic="force-dynamic"
+export const runtime="nodejs"
+export async function GET(request:Request){
+ const sesion=await autenticar(request)
+ if(!sesion)return NextResponse.json({ok:false,mensaje:"Sesión no autorizada."},{status:401})
+ try{
+ const secret=process.env.SUPABASE_SECRET_KEY!
+ const time=String(Date.now())
+ const signature=createHmac("sha256",secret).update("renacli-pdf-auto:"+sesion.matriculadoId+":"+time+":").digest("hex")
+ const r=await fetch("https://www.renacli.com.ar/api/carnet-pdf/"+sesion.matriculadoId+"?auto=1",{headers:{"x-renacli-pdf-time":time,"x-renacli-pdf-signature":signature},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000)})
+ if(!r.ok){let mensaje="No se pudo preparar el PDF.";try{const d=await r.json();mensaje=d.error||mensaje}catch{}return NextResponse.json({ok:false,mensaje},{status:r.status})}
+ const codigo=r.headers.get("x-renacli-document-code")||""
+ if(!/^RPDF-[A-F0-9]{16}$/.test(codigo)||!r.headers.get("content-type")?.includes("application/pdf"))return NextResponse.json({ok:false,mensaje:"Respuesta de documento no válida."},{status:503})
+ return new NextResponse(Buffer.from(await r.arrayBuffer()),{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="Credencial-RENACLI-'+codigo+'.pdf"',"Cache-Control":"private, no-store","X-RENACLI-Document-Code":codigo}})
+ }catch{return NextResponse.json({ok:false,mensaje:"No se pudo recuperar el documento. Intentá nuevamente."},{status:503})}
 }
