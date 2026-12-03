@@ -1,7 +1,7 @@
 "use client"
 
 import {useEffect,useState} from "react"
-type Datos={ok:boolean;pendientes:{importe:number;enlace:string|null;transferenciaInformada?:boolean}[];aceptado:boolean;autorizaPublicacion:boolean}
+type Datos={ok:boolean;pendientes:{importe:number;enlace:string|null;transferenciaInformada?:boolean;avisoId?:string|null}[];aceptado:boolean;autorizaPublicacion:boolean}
 type Props={dispositivoId:string;matriculadoId:number;matricula:string;consentimientoGuardado:boolean;reglamento:string;privacidad:string}
 const aviso={marginTop:14,padding:14,borderRadius:12,lineHeight:1.5,fontSize:14} as const
 const boton={display:"inline-block",padding:"10px 14px",borderRadius:9,border:0,background:"#075985",color:"white",fontWeight:700,textDecoration:"none",cursor:"pointer"} as const
@@ -11,6 +11,7 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
  const [datos,setDatos]=useState<Datos|null>(null)
  const [fallo,setFallo]=useState(false)
  const [recordatorio,setRecordatorio]=useState(false)
+ const [avisoVisible,setAvisoVisible]=useState("")
  const clave="renacli-recordatorio-terminos-v1.1-1.0-"+matriculadoId+"-"+matricula
  useEffect(()=>{
   if(!dispositivoId)return
@@ -47,6 +48,16 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
  const pendientes=datos?.pendientes||[]
  const informadas=pendientes.filter(p=>p.transferenciaInformada===true)
  const porAbonar=pendientes.filter(p=>p.transferenciaInformada!==true)
+ const avisoTransferencia=informadas.map(p=>p.avisoId||"informada").sort().join("|")
+ const claveAviso="renacli-transferencia-vista-"+matriculadoId+"-"+matricula
+ useEffect(()=>{
+   if(!avisoTransferencia){setAvisoVisible("");return}
+   try{if(localStorage.getItem(claveAviso)===avisoTransferencia)return}catch{}
+   setAvisoVisible(avisoTransferencia)
+   try{localStorage.setItem(claveAviso,avisoTransferencia)}catch{}
+   const timer=window.setTimeout(()=>setAvisoVisible(""),8000)
+   return ()=>window.clearTimeout(timer)
+ },[avisoTransferencia,claveAviso])
  const faltaAceptacion=!consentimientoGuardado||datos?.aceptado===false
  const faltaPublicacion=datos?.autorizaPublicacion===false
  return <div aria-label="Avisos de RENACLI">
@@ -56,7 +67,7 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
  {porAbonar.map((p,i)=><div key={i} style={{marginTop:10}}>{Number.isFinite(p.importe)&&p.importe>0&&<strong style={{display:"block",fontSize:19,marginBottom:8}}>{dinero.format(p.importe)}</strong>}{p.enlace&&!fallo&&<a href={p.enlace} style={{...boton,background:"#c2410c"}}>Abonar matrícula</a>}</div>)}
  <p style={{fontSize:12,marginBottom:0}}>Si ya abonaste, esperá la acreditación o comunicate con RENACLI. Este aviso se retira al actualizarse el estado del pago.</p>
  </div>}
- {informadas.length>0&&<div role="status" style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af",textAlign:"center"}}><strong style={{display:"block",fontSize:16}}>TRANSFERENCIA EN VERIFICACIÓN</strong><p>Recibimos tu aviso de transferencia. Administración verificará el ingreso en la cuenta de RENACLI. No vuelvas a pagar mientras se realiza la verificación.</p>{informadas.map((p,i)=><strong key={i} style={{display:"block",fontSize:19}}>{dinero.format(p.importe)}</strong>)}<p style={{fontSize:12,marginBottom:0}}>Este aviso desaparecerá cuando se confirme el pago en el sistema.</p></div>}
+ {informadas.length>0&&avisoVisible===avisoTransferencia&&<div role="status" style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af",textAlign:"center"}}><strong>Transferencia informada</strong><p>Gracias. Administración está verificando tu pago. Podés seguir utilizando tu credencial normalmente mientras se revisa. No vuelvas a pagar.</p><button type="button" style={{...boton,marginTop:4}} onClick={()=>setAvisoVisible("")}>Entendido</button></div>}
  {fallo&&<p role="status" style={{...aviso,background:"#f1f5f9",color:"#475569"}}>No se pudo actualizar el estado del pago. Volvé a conectarte para verificarlo.</p>}
  {faltaAceptacion?<div style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af"}}>
  <strong>Importante: términos y condiciones</strong>
