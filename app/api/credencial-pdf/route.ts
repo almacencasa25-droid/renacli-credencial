@@ -51,112 +51,44 @@ async function autenticar(request: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
-  const { data: permitido, error } = await supabase.rpc(
-    "vincular_dispositivo_app_tecnico",
-    {
-      p_matriculado_id: matriculadoId,
-      p_dispositivo_id: dispositivoId,
-    },
-  )
-
-  if (error || permitido !== true) return null
+  const {data:cred,error}=await supabase.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",matriculadoId).maybeSingle()
+  if(error||cred?.habilitada!==true||cred.dispositivo_id!==dispositivoId)return null
   return { matriculadoId, supabase }
 }
 
-export async function GET(request: Request) {
-  const sesion = await autenticar(request)
-  if (!sesion) {
-    return NextResponse.json(
-      { ok: false, mensaje: "Sesión no autorizada." },
-      { status: 401 },
-    )
-  }
-
-  const { data, error } = await sesion.supabase
-    .from("solicitudes_credencial_pdf")
-    .select("estado, categoria_tecnica, codigo_documento, solicitado_en, aprobado_en, entregado_en")
-    .eq("matriculado_id", sesion.matriculadoId)
-    .maybeSingle()
-
-  if (error) {
-    console.error("Error consultando solicitud PDF:", error)
-    return NextResponse.json(
-      { ok: false, mensaje: "No se pudo consultar la solicitud PDF." },
-      { status: 500 },
-    )
-  }
-
-  if (!data || data.estado === "entregada") {
-    return NextResponse.json({ ok: true, estado: "sin_solicitud" })
-  }
-
-  return NextResponse.json({ ok: true, ...data })
+export const dynamic="force-dynamic"
+export const runtime="nodejs"
+async function consultar(sesion:NonNullable<Awaited<ReturnType<typeof autenticar>>>){
+ const {data:m,error:e}=await sesion.supabase.from("matriculados").select("estado,fecha_vencimiento,acepta_reglamento,acepta_privacidad,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",sesion.matriculadoId).maybeSingle()
+ const hoy=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())
+ if(e||!m)return {ok:false,estado:"error",mensaje:"No se pudo consultar la matrícula."}
+ if(m.estado!=="vigente"||!m.fecha_vencimiento||m.fecha_vencimiento<hoy||!m.acepta_reglamento||!m.acepta_privacidad||!m.fecha_aceptacion_terminos||m.version_reglamento!=="1.1"||m.version_privacidad!=="1.0")return {ok:true,estado:"no_disponible",mensaje:"Disponible con matrícula vigente y términos aceptados."}
+ const {data,error}=await sesion.supabase.rpc("renacli_pdf_disponibilidad",{p_id:sesion.matriculadoId})
+ if(error)return {ok:false,estado:"error",mensaje:"No se pudo consultar el documento."}
+ const actual=data?.[0]
+ return {ok:true,estado:actual?.verificado?"verificada":"disponible",codigo_documento:actual?.codigo||null}
 }
-
-export async function POST(request: Request) {
-  const sesion = await autenticar(request)
-  if (!sesion) {
-    return NextResponse.json(
-      { ok: false, mensaje: "Sesión no autorizada." },
-      { status: 401 },
-    )
-  }
-
-  const { data: matriculado, error: errorMatriculado } = await sesion.supabase
-    .from("matriculados")
-    .select("categoria_tecnica")
-    .eq("id", sesion.matriculadoId)
-    .single()
-
-  if (errorMatriculado || !matriculado) {
-    return NextResponse.json(
-      { ok: false, mensaje: "No se pudo identificar la categoría del técnico." },
-      { status: 500 },
-    )
-  }
-
-  const { data: actual, error: errorActual } = await sesion.supabase
-    .from("solicitudes_credencial_pdf")
-    .select("estado")
-    .eq("matriculado_id", sesion.matriculadoId)
-    .maybeSingle()
-
-  if (errorActual) {
-    return NextResponse.json(
-      { ok: false, mensaje: "No se pudo verificar la solicitud actual." },
-      { status: 500 },
-    )
-  }
-
-  if (actual && (actual.estado === "solicitada" || actual.estado === "disponible")) {
-    return NextResponse.json({ ok: true, estado: actual.estado })
-  }
-
-  const ahora = new Date().toISOString()
-  const { error } = await sesion.supabase
-    .from("solicitudes_credencial_pdf")
-    .upsert(
-      {
-        matriculado_id: sesion.matriculadoId,
-        estado: "solicitada",
-        categoria_tecnica: matriculado.categoria_tecnica || "base",
-        pdf_path: null,
-        codigo_documento: null,
-        solicitado_en: ahora,
-        aprobado_en: null,
-        entregado_en: null,
-        updated_at: ahora,
-      },
-      { onConflict: "matriculado_id" },
-    )
-
-  if (error) {
-    console.error("Error creando solicitud PDF:", error)
-    return NextResponse.json(
-      { ok: false, mensaje: "No se pudo enviar la solicitud PDF." },
-      { status: 500 },
-    )
-  }
-
-  return NextResponse.json({ ok: true, estado: "solicitada" })
+export async function GET(request:Request){
+ const sesion=await autenticar(request)
+ if(!sesion)return NextResponse.json({ok:false,mensaje:"Sesión no autorizada."},{status:401})
+ const estado=await consultar(sesion)
+ return NextResponse.json(estado,{status:estado.ok?200:503,headers:{"Cache-Control":"private, no-store"}})
+}
+export async function POST(request:Request){
+ const sesion=await autenticar(request)
+ if(!sesion)return NextResponse.json({ok:false,mensaje:"Sesión no autorizada."},{status:401})
+ const estado=await consultar(sesion)
+ if(!estado.ok||estado.estado==="no_disponible")return NextResponse.json(estado,{status:409})
+ if(estado.estado==="disponible")return NextResponse.json(estado)
+ const anterior=estado.codigo_documento
+ if(!anterior||!/^RPDF-[A-F0-9]{16}$/.test(anterior))return NextResponse.json({ok:false,mensaje:"Código inválido."},{status:409})
+ try{
+ const secret=process.env.SUPABASE_SECRET_KEY!
+ const time=String(Date.now())
+ const signature=createHmac("sha256",secret).update("renacli-pdf-auto:"+sesion.matriculadoId+":"+time+":"+anterior).digest("hex")
+ const r=await fetch("https://www.renacli.com.ar/api/carnet-pdf/"+sesion.matriculadoId+"?auto=1&anterior="+encodeURIComponent(anterior),{headers:{"x-renacli-pdf-time":time,"x-renacli-pdf-signature":signature},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000)})
+ if(!r.ok)return NextResponse.json({ok:false,mensaje:"No se pudo emitir el nuevo PDF. Actualizá e intentá nuevamente."},{status:503})
+ await r.arrayBuffer()
+ return NextResponse.json({ok:true,estado:"disponible",codigo_documento:r.headers.get("x-renacli-document-code")})
+ }catch{return NextResponse.json({ok:false,mensaje:"No se pudo generar el documento. Volvé a intentar."},{status:503})}
 }
