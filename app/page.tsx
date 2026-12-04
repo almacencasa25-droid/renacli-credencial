@@ -544,6 +544,7 @@ export default function HomePage() {
   const [estadoPdf, setEstadoPdf] = useState<
     "consultando" | "disponible" | "verificada" | "no_disponible"
   >("consultando")
+  const [disenoCategoriaPrueba,setDisenoCategoriaPrueba]=useState<0|1|2>(0)
   const [procesandoPdf, setProcesandoPdf] = useState(false)
   const [mensajePdf, setMensajePdf] = useState("")
 
@@ -1258,32 +1259,39 @@ export default function HomePage() {
       colorEstado(estadoEfectivo)
 
     const categoria = tecnico.categoriaTecnica || "base"
+    const pruebaDiseno = tecnico.matricula.trim().toUpperCase() === "RNC-447052" && categoria === "base"
+    const disenos = [
+      {nombre:"TÉCNICO ACREDITADO",linea:"Acreditación · Avanzado · Superior",titulo:"Técnico acreditado",acento:"#c1a56a",fondo:"#0b2946",principal:"#17466b",detalle:"#f6f8fb"},
+      {nombre:"PROFESIONAL REGISTRADO",linea:"Registrado · Especializado · Superior",titulo:"Profesional registrado",acento:"#8ad5d4",fondo:"#103b46",principal:"#17616c",detalle:"#f1faf9"},
+      {nombre:"PROFESIONAL ACREDITADO",linea:"Acreditado · Avanzado · Distinguido",titulo:"Profesional acreditado",acento:"#b6c9e9",fondo:"#1c3156",principal:"#334e7a",detalle:"#f4f6fc"},
+    ] as const
+    const diseno=disenos[disenoCategoriaPrueba]
     const categoriaNombre =
-      categoria === "superior"
+      pruebaDiseno ? diseno.nombre : categoria === "superior"
         ? "SUPERIOR"
         : categoria === "inverter"
           ? "INVERTER"
           : "BASE"
     const categoriaDescripcion =
-      categoria === "superior"
+      pruebaDiseno ? "Acreditación técnica en climatización y refrigeración." : categoria === "superior"
         ? "Incluye conocimientos de categoría Base e Inverter, equipos piso-techo, sistemas centrales y cámaras frigoríficas."
         : categoria === "inverter"
           ? "Técnico con conocimientos en tecnología Inverter."
           : "Acreditación técnica Base RENACLI."
     const colorPrincipal =
-      categoria === "superior"
+      pruebaDiseno ? diseno.principal : categoria === "superior"
         ? "#a16207"
         : categoria === "inverter"
           ? "#166534"
           : "#075985"
     const colorCabecera =
-      categoria === "superior"
+      pruebaDiseno ? diseno.fondo : categoria === "superior"
         ? "#854d0e"
         : categoria === "inverter"
           ? "#14532d"
           : "#082f49"
     const fondoPagina =
-      categoria === "superior"
+      pruebaDiseno ? `linear-gradient(180deg,${diseno.fondo} 0%,${diseno.principal} 34%,${diseno.detalle} 34%)` : categoria === "superior"
         ? "linear-gradient(180deg,#a16207 0%,#713f12 34%,#f8f5ea 34%)"
         : categoria === "inverter"
           ? "linear-gradient(180deg,#15803d 0%,#14532d 34%,#edf7f0 34%)"
@@ -1335,6 +1343,7 @@ export default function HomePage() {
               textAlign: "center",
               background: colorCabecera,
               color: "white",
+              ...(pruebaDiseno?{borderBottom:`4px solid ${diseno.acento}`,padding:"22px 20px 24px"}:{}),
             }}
           >
             <LogoInstitucional fondoOscuro />
@@ -1362,7 +1371,7 @@ export default function HomePage() {
                 letterSpacing: "1px",
               }}
             >
-              CATEGORÍA {categoriaNombre}
+              {pruebaDiseno ? categoriaNombre : `CATEGORÍA ${categoriaNombre}`}
             </div>
           </header>
 
@@ -1510,14 +1519,15 @@ export default function HomePage() {
                 textAlign: "center",
               }}
             >
-              <div style={{ fontWeight: "900", color: colorPrincipal }}>
+              {pruebaDiseno?<div style={{display:"flex",alignItems:"center",gap:12,textAlign:"left"}}><div aria-hidden="true" style={{width:46,height:46,flexShrink:0,borderRadius:13,display:"grid",placeItems:"center",background:diseno.fondo,color:diseno.acento}}><svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M16 3 27 7v9c0 6-6 11-11 14C11 27 5 22 5 16V7z"/><path d="m11 16 3 3 7-8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div><div style={{fontSize:10,fontWeight:800,letterSpacing:1.6,color:"#64748b"}}>CATEGORÍA PROFESIONAL</div><div style={{fontSize:17,fontWeight:900,color:colorPrincipal,marginTop:3}}>{diseno.titulo}</div></div></div>:<div style={{ fontWeight: "900", color: colorPrincipal }}>
                 CATEGORÍA TÉCNICA {categoriaNombre}
-              </div>
-              <div style={{ marginTop: "5px", fontSize: "12px", lineHeight: 1.45, color: "#475569" }}>
+              </div>}
+              <div style={{ marginTop: "5px", fontSize: "12px", lineHeight: 1.45, color: "#475569",textAlign:pruebaDiseno?"left":"center" }}>
                 {categoriaDescripcion}
               </div>
             </div>
 
+            {pruebaDiseno&&<details style={{marginTop:12,border:"1px dashed #b8c6d4",borderRadius:12,padding:12,background:"#f8fafc"}}><summary style={{cursor:"pointer",fontSize:12,fontWeight:800,color:"#334155"}}>Diseños de prueba · solo RNC-447052</summary><p style={{fontSize:11,color:"#64748b",lineHeight:1.5}}>Elegí una presentación para comparar en esta credencial. Es una prueba visual; no modifica tu categoría técnica registrada ni el PDF.</p><div style={{display:"grid",gap:8}}>{disenos.map((d,i)=><button key={d.nombre} type="button" aria-pressed={disenoCategoriaPrueba===i} onClick={()=>setDisenoCategoriaPrueba(i as 0|1|2)} style={{textAlign:"left",padding:"10px 12px",borderRadius:10,border:`2px solid ${disenoCategoriaPrueba===i?d.principal:"#dbe4ec"}`,background:disenoCategoriaPrueba===i?d.detalle:"#fff",color:d.principal}}><strong style={{display:"block",fontSize:13}}>{d.titulo}</strong><span style={{display:"block",fontSize:11,color:"#475569",marginTop:3}}>{d.linea}</span></button>)}</div></details>}
             <div
               style={{
                 marginTop: "22px",
