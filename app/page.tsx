@@ -544,7 +544,7 @@ export default function HomePage() {
   const [estadoPdf, setEstadoPdf] = useState<
     "consultando" | "disponible" | "verificada" | "no_disponible"
   >("consultando")
-  const [disenoCategoriaPrueba,setDisenoCategoriaPrueba]=useState<0|1|2>(0)
+  const [disenoCategoriaPrueba,setDisenoCategoriaPrueba]=useState<0|1|2|3>(0)
   const [procesandoPdf, setProcesandoPdf] = useState(false)
   const [mensajePdf, setMensajePdf] = useState("")
 
@@ -1261,9 +1261,10 @@ export default function HomePage() {
     const categoria = tecnico.categoriaTecnica || "base"
     const pruebaDiseno = tecnico.matricula.trim().toUpperCase() === "RNC-447052" && categoria === "base"
     const disenos = [
-      {nombre:"TÉCNICO ACREDITADO",linea:"Acreditación · Avanzado · Superior",titulo:"Técnico acreditado",acento:"#93c5fd",fondo:"#0b2946",principal:"#17466b",detalle:"#f6f8fb"},
-      {nombre:"PROFESIONAL REGISTRADO",linea:"Registrado · Especializado · Superior",titulo:"Profesional registrado",acento:"#86efac",fondo:"#103b46",principal:"#17616c",detalle:"#f1faf9"},
-      {nombre:"PROFESIONAL ACREDITADO",linea:"Acreditado · Avanzado · Distinguido",titulo:"Profesional acreditado",acento:"#bfdbfe",fondo:"#1c3156",principal:"#334e7a",detalle:"#f4f6fc"},
+      {nombre:"TÉCNICO ACREDITADO",linea:"Azul institucional",titulo:"Técnico acreditado",acento:"#93c5fd",fondo:"#0b2946",principal:"#17466b",detalle:"#f6f8fb"},
+      {nombre:"TÉCNICO AVANZADO",linea:"Verde esmeralda",titulo:"Técnico avanzado",acento:"#86efac",fondo:"#14532d",principal:"#166534",detalle:"#f0fdf4"},
+      {nombre:"TÉCNICO SUPERIOR",linea:"Dorado",titulo:"Técnico superior",acento:"#fcd34d",fondo:"#713f12",principal:"#a16207",detalle:"#fffbeb"},
+      {nombre:"PROFESIONAL DISTINGUIDO",linea:"Bordó y cobre",titulo:"Profesional distinguido",acento:"#efc0a0",fondo:"#501b30",principal:"#862e4b",detalle:"#fff5f5"},
     ] as const
     const diseno=disenos[disenoCategoriaPrueba]
     const categoriaNombre =
@@ -1528,7 +1529,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            {pruebaDiseno&&<details style={{marginTop:12,border:"1px dashed #b8c6d4",borderRadius:12,padding:12,background:"#f8fafc"}}><summary style={{cursor:"pointer",fontSize:12,fontWeight:800,color:"#334155"}}>Diseños de prueba · solo RNC-447052</summary><p style={{fontSize:11,color:"#64748b",lineHeight:1.5}}>Elegí una presentación para comparar en esta credencial. Es una prueba visual; no modifica tu categoría técnica registrada ni el PDF.</p><div style={{display:"grid",gap:8}}>{disenos.map((d,i)=><button key={d.nombre} type="button" aria-pressed={disenoCategoriaPrueba===i} onClick={()=>setDisenoCategoriaPrueba(i as 0|1|2)} style={{textAlign:"left",padding:"10px 12px",borderRadius:10,border:`2px solid ${disenoCategoriaPrueba===i?d.principal:"#dbe4ec"}`,background:disenoCategoriaPrueba===i?d.detalle:"#fff",color:d.principal}}><strong style={{display:"block",fontSize:13}}>{d.titulo}</strong><span style={{display:"block",fontSize:11,color:"#475569",marginTop:3}}>{d.linea}</span></button>)}</div></details>}
+            {pruebaDiseno&&<details style={{marginTop:12,border:"1px dashed #b8c6d4",borderRadius:12,padding:12,background:"#f8fafc"}}><summary style={{cursor:"pointer",fontSize:12,fontWeight:800,color:"#334155"}}>Diseños de prueba · solo RNC-447052</summary><p style={{fontSize:11,color:"#64748b",lineHeight:1.5}}>Compará los cuatro niveles y sus colores en esta credencial. Vista de prueba: no acredita un cambio de nivel ni modifica tu categoría técnica registrada o el PDF.</p><div style={{display:"grid",gap:8}}>{disenos.map((d,i)=><button key={d.nombre} type="button" aria-pressed={disenoCategoriaPrueba===i} onClick={()=>setDisenoCategoriaPrueba(i as 0|1|2|3)} style={{textAlign:"left",padding:"10px 12px",borderRadius:10,border:`2px solid ${disenoCategoriaPrueba===i?d.principal:"#dbe4ec"}`,background:disenoCategoriaPrueba===i?d.detalle:"#fff",color:d.principal}}><strong style={{display:"block",fontSize:13}}>{d.titulo}</strong><span style={{display:"block",fontSize:11,color:"#475569",marginTop:3}}>{d.linea}</span></button>)}</div></details>}
             <div
               style={{
                 marginTop: "22px",
