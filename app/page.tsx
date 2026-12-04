@@ -1261,9 +1261,9 @@ export default function HomePage() {
     const categoria = tecnico.categoriaTecnica || "base"
     const pruebaDiseno = tecnico.matricula.trim().toUpperCase() === "RNC-447052" && categoria === "base"
     const disenos = [
-      {nombre:"TÉCNICO ACREDITADO",linea:"Acreditación · Avanzado · Superior",titulo:"Técnico acreditado",acento:"#c1a56a",fondo:"#0b2946",principal:"#17466b",detalle:"#f6f8fb"},
-      {nombre:"PROFESIONAL REGISTRADO",linea:"Registrado · Especializado · Superior",titulo:"Profesional registrado",acento:"#8ad5d4",fondo:"#103b46",principal:"#17616c",detalle:"#f1faf9"},
-      {nombre:"PROFESIONAL ACREDITADO",linea:"Acreditado · Avanzado · Distinguido",titulo:"Profesional acreditado",acento:"#b6c9e9",fondo:"#1c3156",principal:"#334e7a",detalle:"#f4f6fc"},
+      {nombre:"TÉCNICO ACREDITADO",linea:"Acreditación · Avanzado · Superior",titulo:"Técnico acreditado",acento:"#93c5fd",fondo:"#0b2946",principal:"#17466b",detalle:"#f6f8fb"},
+      {nombre:"PROFESIONAL REGISTRADO",linea:"Registrado · Especializado · Superior",titulo:"Profesional registrado",acento:"#86efac",fondo:"#103b46",principal:"#17616c",detalle:"#f1faf9"},
+      {nombre:"PROFESIONAL ACREDITADO",linea:"Acreditado · Avanzado · Distinguido",titulo:"Profesional acreditado",acento:"#bfdbfe",fondo:"#1c3156",principal:"#334e7a",detalle:"#f4f6fc"},
     ] as const
     const diseno=disenos[disenoCategoriaPrueba]
     const categoriaNombre =
@@ -1369,6 +1369,7 @@ export default function HomePage() {
                 fontSize: "12px",
                 fontWeight: "900",
                 letterSpacing: "1px",
+                ...(pruebaDiseno?{color:diseno.acento,border:`1px solid ${diseno.acento}80`,background:"rgba(255,255,255,0.08)"}:{}),
               }}
             >
               {pruebaDiseno ? categoriaNombre : `CATEGORÍA ${categoriaNombre}`}
@@ -1514,12 +1515,12 @@ export default function HomePage() {
                 marginTop: "18px",
                 padding: "13px 15px",
                 borderRadius: "14px",
-                background: categoria === "superior" ? "#fefce8" : categoria === "inverter" ? "#f0fdf4" : "#eff6ff",
-                border: `1px solid ${categoria === "superior" ? "#fde68a" : categoria === "inverter" ? "#86efac" : "#bfdbfe"}`,
+                background: pruebaDiseno ? diseno.detalle : categoria === "superior" ? "#fefce8" : categoria === "inverter" ? "#f0fdf4" : "#eff6ff",
+                border: `1px solid ${pruebaDiseno ? diseno.acento : categoria === "superior" ? "#fde68a" : categoria === "inverter" ? "#86efac" : "#bfdbfe"}`,
                 textAlign: "center",
               }}
             >
-              {pruebaDiseno?<div style={{display:"flex",alignItems:"center",gap:12,textAlign:"left"}}><div aria-hidden="true" style={{width:46,height:46,flexShrink:0,borderRadius:13,display:"grid",placeItems:"center",background:diseno.fondo,color:diseno.acento}}><svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M16 3 27 7v9c0 6-6 11-11 14C11 27 5 22 5 16V7z"/><path d="m11 16 3 3 7-8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div><div style={{fontSize:10,fontWeight:800,letterSpacing:1.6,color:"#64748b"}}>CATEGORÍA PROFESIONAL</div><div style={{fontSize:17,fontWeight:900,color:colorPrincipal,marginTop:3}}>{diseno.titulo}</div></div></div>:<div style={{ fontWeight: "900", color: colorPrincipal }}>
+              {pruebaDiseno?<div style={{display:"flex",alignItems:"center",gap:12,textAlign:"left"}}><div aria-hidden="true" style={{width:46,height:46,flexShrink:0,borderRadius:13,display:"grid",placeItems:"center",background:diseno.fondo,color:diseno.acento,border:`1.5px solid ${diseno.acento}`,boxShadow:`0 3px 8px ${diseno.principal}24`}}><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 3 27 7v9c0 6-6 11-11 14C11 27 5 22 5 16V7z"/><path d="m11 16 3 3 7-8" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div><div style={{fontSize:10,fontWeight:800,letterSpacing:1.6,color:colorPrincipal}}>CATEGORÍA PROFESIONAL</div><div style={{fontSize:17,fontWeight:900,color:colorPrincipal,marginTop:3}}>{diseno.titulo}</div></div></div>:<div style={{ fontWeight: "900", color: colorPrincipal }}>
                 CATEGORÍA TÉCNICA {categoriaNombre}
               </div>}
               <div style={{ marginTop: "5px", fontSize: "12px", lineHeight: 1.45, color: "#475569",textAlign:pruebaDiseno?"left":"center" }}>
