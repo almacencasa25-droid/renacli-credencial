@@ -531,6 +531,34 @@ export default function HomePage() {
     setConsentimientoGuardado,
   ] = useState(false)
 
+  type Declaracion = {ok:boolean;requerida:boolean;aceptado:boolean;version:string;texto:string;fecha?:string|null}
+  const [declaracion,setDeclaracion]=useState<{clave:string;datos:Declaracion}|null>(null)
+  const [declaracionError,setDeclaracionError]=useState("")
+  const [declaracionTildada,setDeclaracionTildada]=useState(false)
+  const [declaracionGuardando,setDeclaracionGuardando]=useState(false)
+  const [declaracionReintento,setDeclaracionReintento]=useState(0)
+  const claveDeclaracion=tecnico&&dispositivoId?tecnico.id+":"+tecnico.matricula+":"+dispositivoId:""
+  useEffect(()=>{
+    if(!claveDeclaracion||!consentimientoGuardado)return
+    let activo=true
+    setDeclaracion(null);setDeclaracionError("");setDeclaracionTildada(false)
+    fetch("/api/declaracion-documental",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId}})
+      .then(async r=>{const d=await r.json() as Declaracion;if(!r.ok||!d.ok)throw Error();if(activo)setDeclaracion({clave:claveDeclaracion,datos:d})})
+      .catch(()=>{if(activo)setDeclaracionError("No pudimos consultar tu declaración. Verificá la conexión y reintentá.")})
+    return ()=>{activo=false}
+  },[claveDeclaracion,consentimientoGuardado,dispositivoId,declaracionReintento])
+  async function confirmarDeclaracion(){
+    if(!declaracionTildada||declaracion?.clave!==claveDeclaracion||declaracionGuardando)return
+    setDeclaracionGuardando(true);setDeclaracionError("")
+    try{
+      const r=await fetch("/api/declaracion-documental",{method:"POST",headers:{"Content-Type":"application/json","x-renacli-device-id":dispositivoId},body:JSON.stringify({acepto:true,version:declaracion.datos.version,texto:declaracion.datos.texto})})
+      const d=await r.json() as Declaracion
+      if(!r.ok||!d.ok||!d.aceptado)throw Error()
+      setDeclaracion({clave:claveDeclaracion,datos:d})
+    }catch{setDeclaracionError("No se registró la aceptación. Volvé a intentar.")}
+    finally{setDeclaracionGuardando(false)}
+  }
+
   const [qrImagen, setQrImagen] = useState("")
 
   const [qrValoracion, setQrValoracion] = useState("")
@@ -1239,6 +1267,24 @@ export default function HomePage() {
         </section>
       </main>
     )
+  }
+
+  if(consentimientoGuardado&&tecnico&&obtenerEstadoYVencimiento(tecnico.estado,tecnico.fechaVencimiento,ahora).estadoEfectivo.toLowerCase()==="vigente"&&(!declaracion||declaracion.clave!==claveDeclaracion||declaracion.datos.requerida&&!declaracion.datos.aceptado)){
+    const d=declaracion?.clave===claveDeclaracion?declaracion.datos:null
+    return <main style={{minHeight:"100dvh",background:"#e9eff6",padding:16,display:"grid",placeItems:"center",color:"#172033"}}>
+      <section aria-labelledby="declaracion-titulo" style={{width:"100%",maxWidth:460,background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 8px 30px #102d4522"}}>
+        <header style={{background:"#173b65",padding:22,color:"white",textAlign:"center"}}><strong style={{fontSize:25,letterSpacing:2}}>RENACLI</strong><div style={{fontSize:13,marginTop:5}}>Registro Nacional de Climatización y Refrigeración</div></header>
+        <div style={{padding:20}}>
+          <h1 id="declaracion-titulo" style={{fontSize:22,marginTop:0,color:"#92400e"}}>Declaración de uso responsable</h1>
+          <p style={{fontSize:14,fontWeight:700}}>Matrícula {tecnico.matricula}</p>
+          {d?<><p style={{fontSize:15,lineHeight:1.6}}>{d.texto}</p><label style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,background:"#fff7ed",border:"1px solid #fdba74",borderRadius:10,fontSize:14,fontWeight:700}}><input type="checkbox" checked={declaracionTildada} onChange={e=>setDeclaracionTildada(e.target.checked)} style={{width:21,height:21,flexShrink:0}}/>Declaro haber leído, comprendido y aceptado estas condiciones.</label>
+          <button type="button" disabled={!declaracionTildada||declaracionGuardando} onClick={confirmarDeclaracion} style={{width:"100%",marginTop:14,padding:14,border:0,borderRadius:10,background:declaracionTildada?"#166534":"#64748b",color:"white",fontWeight:800}}>{declaracionGuardando?"Registrando…":"Aceptar y continuar"}</button><p style={{fontSize:12,color:"#475569"}}>Versión {d.version}. La aceptación se registra en RENACLI.</p></>:<p>Consultando declaración vigente…</p>}
+          {declaracionError&&<p role="alert" style={{color:"#991b1b",fontSize:14}}>{declaracionError}</p>}
+          {!d&&declaracionError&&<button type="button" onClick={()=>setDeclaracionReintento(v=>v+1)} style={{padding:12,borderRadius:8,background:"#173b65",color:"white"}}>Reintentar</button>}
+          <a href="https://www.renacli.com.ar/#contacto" style={{display:"block",marginTop:12,fontSize:13,textAlign:"center",color:"#173b65"}}>Consultar a RENACLI</a>
+        </div>
+      </section>
+    </main>
   }
 
   if (
