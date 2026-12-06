@@ -5,8 +5,7 @@ import { createHmac, timingSafeEqual } from "node:crypto"
 
 export const dynamic="force-dynamic"
 export const runtime="nodejs"
-const version="2026-12-05.1"
-const texto="Declaro que no modificaré ni adulteraré credenciales o documentos emitidos por RENACLI, ni crearé o difundiré certificados no autorizados utilizando su nombre, logotipo o identificación institucional. No alteraré fechas, categorías, estados ni códigos de verificación, ni cederé mi matrícula a terceros. Los documentos auténticos podrán difundirse cuando esté autorizado. Los incumplimientos graves podrán dar lugar a suspensión preventiva inmediata ante indicios fundados, revisión del caso con derecho a descargo, baja definitiva si se comprueba el incumplimiento y acciones legales que correspondan. RENACLI conservará mi matrícula, versión, texto y fecha y hora de aceptación para acreditar mi declaración, sin publicación de estos datos."
+import { version, texto } from "../../declaracion-documental"
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}})
 async function gestionar(request:Request,aceptar:boolean){
  try{
