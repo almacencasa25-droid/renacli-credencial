@@ -29,12 +29,15 @@ type Tecnico = {
   urlVerificacion: string | null
 }
 
+type Declaracion = {ok:boolean;requerida:boolean;aceptado:boolean;version:string;texto:string;fecha?:string|null}
+
 type ResultadoLogin = {
   ok: boolean
   mensaje?: string
   sesion?: boolean
 
   tecnico?: Tecnico
+  declaracion?: Declaracion | null
 
   consentimiento?: {
     aceptado: boolean
@@ -531,7 +534,7 @@ export default function HomePage() {
     setConsentimientoGuardado,
   ] = useState(false)
 
-  type Declaracion = {ok:boolean;requerida:boolean;aceptado:boolean;version:string;texto:string;fecha?:string|null}
+
   const [declaracion,setDeclaracion]=useState<{clave:string;datos:Declaracion}|null>(null)
   const [declaracionError,setDeclaracionError]=useState("")
   const [declaracionTildada,setDeclaracionTildada]=useState(false)
@@ -539,10 +542,10 @@ export default function HomePage() {
   const [declaracionReintento,setDeclaracionReintento]=useState(0)
   const claveDeclaracion=tecnico&&dispositivoId?tecnico.id+":"+tecnico.matricula+":"+dispositivoId:""
   useEffect(()=>{
-    if(!claveDeclaracion||!consentimientoGuardado)return
+    if(!claveDeclaracion||!consentimientoGuardado||declaracion?.clave===claveDeclaracion)return
     let activo=true
     setDeclaracion(null);setDeclaracionError("");setDeclaracionTildada(false)
-    fetch("/api/declaracion-documental",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId}})
+    fetch("/api/declaracion-documental",{cache:"no-store",signal:AbortSignal.timeout(12000),headers:{"x-renacli-device-id":dispositivoId}})
       .then(async r=>{const d=await r.json() as Declaracion;if(!r.ok||!d.ok)throw Error();if(activo)setDeclaracion({clave:claveDeclaracion,datos:d})})
       .catch(()=>{if(activo)setDeclaracionError("No pudimos consultar tu declaración. Verificá la conexión y reintentá.")})
     return ()=>{activo=false}
@@ -712,6 +715,9 @@ export default function HomePage() {
           resultado.tecnico &&
           resultado.consentimiento
         ) {
+          if (resultado.declaracion?.ok === true) {
+            setDeclaracion({clave:resultado.tecnico.id+":"+resultado.tecnico.matricula+":"+dispositivoId,datos:resultado.declaracion})
+          }
           setTecnico(resultado.tecnico)
 
           setAutorizaPublicacionActual(
@@ -1306,11 +1312,21 @@ export default function HomePage() {
     )
   }
 
-  if(consentimientoGuardado&&tecnico&&obtenerEstadoYVencimiento(tecnico.estado,tecnico.fechaVencimiento,ahora).estadoEfectivo.toLowerCase()==="vigente"&&(!declaracion||declaracion.clave!==claveDeclaracion||declaracion.datos.requerida&&!declaracion.datos.aceptado)){
+  if(consentimientoGuardado&&tecnico&&obtenerEstadoYVencimiento(tecnico.estado,tecnico.fechaVencimiento,ahora).estadoEfectivo.toLowerCase()==="vigente"&&(!declaracion||declaracion.clave!==claveDeclaracion)){
+    return <main style={{minHeight:"100dvh",background:"#e9eff6",padding:20,display:"grid",placeItems:"center",color:"#172033"}}>
+      <section style={{width:"100%",maxWidth:420,background:"white",borderRadius:20,padding:24,textAlign:"center",boxShadow:"0 8px 30px #102d4522"}}>
+        <div style={{background:"#0b3553",borderRadius:12,padding:12}}><LogoInstitucional fondoOscuro /></div>
+        <p role="status">{declaracionError||"Verificando credencial..."}</p>
+        {declaracionError&&<button type="button" onClick={()=>setDeclaracionReintento(v=>v+1)} style={{padding:12,borderRadius:8,background:"#173b65",color:"white"}}>Reintentar</button>}
+      </section>
+    </main>
+  }
+
+  if(consentimientoGuardado&&tecnico&&obtenerEstadoYVencimiento(tecnico.estado,tecnico.fechaVencimiento,ahora).estadoEfectivo.toLowerCase()==="vigente"&&declaracion?.clave===claveDeclaracion&&declaracion.datos.requerida&&!declaracion.datos.aceptado){
     const d=declaracion?.clave===claveDeclaracion?declaracion.datos:null
     return <main style={{minHeight:"100dvh",background:"#e9eff6",padding:16,display:"grid",placeItems:"center",color:"#172033"}}>
       <section aria-labelledby="declaracion-titulo" style={{width:"100%",maxWidth:460,background:"#fff",borderRadius:18,overflow:"hidden",boxShadow:"0 8px 30px #102d4522"}}>
-        <header style={{background:"#173b65",padding:22,color:"white",textAlign:"center"}}><strong style={{fontSize:25,letterSpacing:2}}>RENACLI</strong><div style={{fontSize:13,marginTop:5}}>Registro Nacional de Climatización y Refrigeración</div></header>
+        <header style={{background:"#173b65",padding:22,color:"white",textAlign:"center"}}><LogoInstitucional fondoOscuro /></header>
         <div style={{padding:20}}>
           <h1 id="declaracion-titulo" style={{fontSize:22,marginTop:0,color:"#92400e"}}>Declaración de uso responsable</h1>
           <p style={{fontSize:14,fontWeight:700}}>Matrícula {tecnico.matricula}</p>
