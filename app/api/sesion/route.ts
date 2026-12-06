@@ -1,3 +1,4 @@
+import { version, texto } from "../../declaracion-documental"
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { createClient } from "@supabase/supabase-js"
@@ -424,10 +425,22 @@ export async function GET(
       matriculado.version_privacidad ===
         VERSION_PRIVACIDAD_ACTUAL
 
+    const hoy = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())
+    const requerida = matriculado.estado === "vigente" && !!matriculado.fecha_vencimiento && matriculado.fecha_vencimiento >= hoy
+    let declaracion = null
+    if (requerida) {
+      const {data,error} = await supabase.from("renacli_aceptaciones_documentales").select("aceptado_en").eq("matriculado_id",matriculado.id).eq("numero_matricula",matriculado.numero_matricula).eq("version",version).maybeSingle()
+      if (!error) declaracion = {ok:true,requerida:true,aceptado:!!data,version,texto,fecha:data?.aceptado_en||null}
+      else console.error("Error consultando declaración en sesión:",error)
+    } else {
+      declaracion = {ok:true,requerida:false,aceptado:false,version,texto,fecha:null}
+    }
+
     const respuesta =
       NextResponse.json({
         ok: true,
         sesion: true,
+        declaracion,
 
         tecnico: {
           id:
@@ -538,6 +551,7 @@ export async function GET(
       )
     }
 
+    respuesta.headers.set("Cache-Control", "private, no-store")
     return respuesta
   } catch (error) {
     console.error(
