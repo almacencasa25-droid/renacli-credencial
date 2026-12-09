@@ -493,6 +493,13 @@ export default function HomePage() {
 
   const [tecnico, setTecnico] =
     useState<Tecnico | null>(null)
+  const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;enlaces:{importe:number;enlace:string|null;transferenciaInformada:boolean}[];consultado:number}|null>(null)
+  const [errorPago,setErrorPago]=useState(false)
+  const [reintentoPago,setReintentoPago]=useState(0)
+  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){setPago({id,...d.pago,enlaces:d.pendientes,consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,dispositivoId,reintentoPago])
+  const pagoActual=pago?.id===tecnico?.id?pago:null
+  const pagoPendiente=pagoActual?.pendiente===true
+  const pagoBloqueado=!!(pagoActual&&(pagoActual.bloqueado||(pagoActual.pendiente&&pagoActual.limite&&Date.now()>=Date.parse(pagoActual.limite))))
 
   const [
     requiereConsentimiento,
@@ -1312,6 +1319,10 @@ export default function HomePage() {
     )
   }
 
+  if(tecnico&&(!pagoActual||pagoBloqueado||errorPago||Date.now()-pagoActual.consultado>45000)){
+    const bloqueada=pagoBloqueado
+    return <main style={{minHeight:"100dvh",background:bloqueada?"#fff1f2":"#eef5fa",padding:20,display:"grid",placeItems:"center",color:"#172033"}}><section style={{width:"100%",maxWidth:440,background:"white",borderRadius:18,padding:24,textAlign:"center",boxShadow:"0 8px 30px #102d4522"}}><div style={{background:"#0b3553",borderRadius:12,padding:12}}><LogoInstitucional fondoOscuro/></div><h1 style={{fontSize:23,color:bloqueada?"#991b1b":"#173b65"}}>{bloqueada?"CREDENCIAL BLOQUEADA":"Verificando acreditación del pago"}</h1><p style={{fontWeight:700}}>Matrícula {tecnico.matricula}</p><p role="status">{bloqueada?"Transcurrieron 24 horas desde la solicitud de pago sin acreditación. La credencial y los certificados están temporalmente inhabilitados. El acceso se recuperará automáticamente al acreditarse el pago.":errorPago?"No se pudo consultar el estado del pago. Conectate a Internet y reintentá.":"Comprobando el estado de tu matrícula…"}</p>{bloqueada&&pagoActual?.enlaces.map((x,i)=><div key={i} style={{margin:12}}>{x.importe>0&&<p style={{fontWeight:800}}>{new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"}).format(x.importe)}</p>}{x.transferenciaInformada?<p>Transferencia informada. No vuelvas a pagar; aguardá la verificación de Administración.</p>:x.enlace&&<a href={x.enlace} style={{display:"block",background:"#991b1b",color:"white",padding:12,borderRadius:9,textDecoration:"none",fontWeight:700}}>Regularizar pago</a>}</div>)}<button type="button" onClick={()=>setReintentoPago(n=>n+1)} style={{background:"#173b65",color:"white",padding:12,borderRadius:8,border:0,fontWeight:700}}>Actualizar estado</button><a href="https://www.renacli.com.ar/#contacto" style={{display:"block",marginTop:16,color:"#173b65"}}>Contactar a RENACLI</a></section></main>
+  }
   if(consentimientoGuardado&&tecnico&&obtenerEstadoYVencimiento(tecnico.estado,tecnico.fechaVencimiento,ahora).estadoEfectivo.toLowerCase()==="vigente"&&(!declaracion||declaracion.clave!==claveDeclaracion)){
     return <main style={{minHeight:"100dvh",background:"#e9eff6",padding:20,display:"grid",placeItems:"center",color:"#172033"}}>
       <section style={{width:"100%",maxWidth:420,background:"white",borderRadius:20,padding:24,textAlign:"center",boxShadow:"0 8px 30px #102d4522"}}>
@@ -1559,10 +1570,11 @@ export default function HomePage() {
                 }}
               >
                 ●{" "}
-                {estadoEfectivo.toUpperCase()}
+                {pagoPendiente?"PENDIENTE DE PAGO":estadoEfectivo.toUpperCase()}
               </div>
             </div>
 
+            {pagoPendiente&&<div role="status" style={{marginTop:14,padding:14,borderRadius:12,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",fontWeight:700}}>Descarga de certificados y credenciales PDF inhabilitada hasta la acreditación del pago. {pagoActual?.limite&&"Bloqueo de acceso: "+new Date(pagoActual.limite).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</div>}
             <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}/>
 
             {avisoVencimiento ? (
@@ -1763,7 +1775,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={solicitarPdf}
-                    disabled={procesandoPdf}
+                    disabled={procesandoPdf||pagoPendiente}
                     style={{
                       border: `1px solid ${colorPrincipal}`,
                       background: "white",
@@ -1791,7 +1803,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={descargarPdf}
-                    disabled={procesandoPdf}
+                    disabled={procesandoPdf||pagoPendiente}
                     style={{
                       border: 0,
                       background: colorPrincipal,
@@ -1865,7 +1877,7 @@ export default function HomePage() {
               {estadoEfectivo.toLowerCase()==="vigente"&&<div style={{marginTop:16,padding:14,border:"1px solid #b4c6d4",borderRadius:12,background:"#f0f6fc",textAlign:"center"}}>
                 <strong style={{display:"block",color:"#173b65",fontSize:15}}>Certificado de acreditación</strong>
                 <p style={{fontSize:12,color:"#475569",lineHeight:1.5}}>Formato A4 vertical sin fotografía, con QR y código propio. Requiere autorización de RENACLI.</p>
-                <button type="button" onClick={gestionarCertificado} disabled={certificadoBusy||["solicitado","rechazado","no_disponible"].includes(certificado)} style={{border:0,borderRadius:10,background:certificado==="aprobado"?"#166534":certificado==="solicitado"?"#b45309":"#173b65",color:"white",padding:"12px 18px",fontSize:13,fontWeight:700,opacity:certificadoBusy ? 0.65 : 1}}>{certificadoBusy?"Procesando…":certificado==="aprobado"?"Descargar certificado":certificado==="solicitado"?"Solicitud pendiente de autorización":certificado==="rechazado"?"Solicitud rechazada":certificado==="no_disponible"?"Certificado no disponible":"Solicitar certificado"}</button>
+                <button type="button" onClick={gestionarCertificado} disabled={pagoPendiente||certificadoBusy||["solicitado","rechazado","no_disponible"].includes(certificado)} style={{border:0,borderRadius:10,background:certificado==="aprobado"?"#166534":certificado==="solicitado"?"#b45309":"#173b65",color:"white",padding:"12px 18px",fontSize:13,fontWeight:700,opacity:certificadoBusy ? 0.65 : 1}}>{pagoPendiente?"Pago pendiente · certificado bloqueado":certificadoBusy?"Procesando…":certificado==="aprobado"?"Descargar certificado":certificado==="solicitado"?"Solicitud pendiente de autorización":certificado==="rechazado"?"Solicitud rechazada":certificado==="no_disponible"?"Certificado no disponible":"Solicitar certificado"}</button>
                 {certificado==="solicitado"&&<p style={{fontSize:12,color:"#92400e"}}>El botón de descarga aparecerá cuando Administración autorice tu solicitud.</p>}
                 {certificadoError&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{certificadoError}</p>}
               </div>}

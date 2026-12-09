@@ -65,6 +65,7 @@ async function gestionar(req:Request,solicitar:boolean){
  const s=await autenticar(req)
  if(!s)return json({ok:false,mensaje:"Sesión no autorizada."},401)
  const db=s.supabase
+ const pago=await db.rpc("renacli_estado_pago_acceso",{p_id:s.matriculadoId});if(pago.error||typeof pago.data?.pendiente!=="boolean")return json({ok:false,mensaje:"No se pudo verificar el pago."},503);if(pago.data.pendiente)return solicitar||new URL(req.url).searchParams.get("descargar")==="1"?json({ok:false,mensaje:"Pago pendiente de acreditación. Certificado no disponible."},403):json({ok:true,estado:"no_disponible",mensaje:"Pago pendiente de acreditación."});
  const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,apellido_nombre,estado,fecha_emision,fecha_ultima_acreditacion,fecha_vencimiento,categoria_tecnica,especialidad,acepta_reglamento,acepta_privacidad,version_reglamento,version_privacidad").eq("id",s.matriculadoId).maybeSingle()
  const hoy=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())
  if(em||!m)return json({ok:false,mensaje:"No se pudo consultar la matrícula."},503)

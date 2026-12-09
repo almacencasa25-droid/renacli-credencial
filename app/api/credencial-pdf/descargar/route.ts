@@ -124,6 +124,7 @@ export async function GET(request:Request){
  const sesion=await autenticar(request)
  if(!sesion)return NextResponse.json({ok:false,mensaje:"Sesión no autorizada."},{status:401})
  try{
+ const pago=await sesion.supabase.rpc("renacli_estado_pago_acceso",{p_id:sesion.matriculadoId});if(pago.error||typeof pago.data?.pendiente!=="boolean")return NextResponse.json({ok:false,mensaje:"No se pudo verificar el pago."},{status:503});if(pago.data.pendiente)return NextResponse.json({ok:false,mensaje:"Pago pendiente de acreditación. Documento no disponible."},{status:403});
  const secret=process.env.SUPABASE_SECRET_KEY!
  const time=String(Date.now())
  const signature=createHmac("sha256",secret).update("renacli-pdf-auto:"+sesion.matriculadoId+":"+time+":").digest("hex")

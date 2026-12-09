@@ -39,6 +39,7 @@ export async function POST(request: Request) {
     })
     if (errorDispositivo || permitido !== true) return NextResponse.json({ ok: false, mensaje: "Este dispositivo no está autorizado." }, { status: 403 })
 
+    const pago=await supabase.rpc("renacli_estado_pago_acceso",{p_id:matriculadoId});if(pago.error||typeof pago.data?.bloqueado!=="boolean")return NextResponse.json({ok:false,mensaje:"No se pudo verificar el pago."},{status:503});if(pago.data.bloqueado)return NextResponse.json({ok:false,mensaje:"Credencial bloqueada por pago pendiente."},{status:403});
     const { data, error } = await supabase.rpc("crear_solicitud_valoracion_trabajo", { p_matriculado_id: matriculadoId })
     if (error) {
       console.error("Error creando solicitud de valoración:", error)

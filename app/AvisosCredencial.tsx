@@ -63,11 +63,11 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
  return <div aria-label="Avisos de RENACLI">
  {porAbonar.length>0&&<div role="status" style={{...aviso,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",textAlign:"center"}}>
  <strong style={{display:"block",fontSize:16}}>⚠ MATRÍCULA PENDIENTE DE PAGO</strong>
- <p>Recordá regularizar el pago de tu matrícula RENACLI. No esperes a una posible suspensión de tu credencial por falta de acreditación.</p>
+ <p>Recordá regularizar el pago de tu matrícula RENACLI. No se pueden descargar documentos hasta acreditar el pago. La credencial se bloqueará al cumplirse 24 horas desde la generación de la solicitud de pago.</p>
  {porAbonar.map((p,i)=><div key={i} style={{marginTop:10}}>{Number.isFinite(p.importe)&&p.importe>0&&<strong style={{display:"block",fontSize:19,marginBottom:8}}>{dinero.format(p.importe)}</strong>}{p.enlace&&!fallo&&<a href={p.enlace} style={{...boton,background:"#c2410c"}}>Abonar matrícula</a>}</div>)}
  <p style={{fontSize:12,marginBottom:0}}>Si ya abonaste, esperá la acreditación o comunicate con RENACLI. Este aviso se retira al actualizarse el estado del pago.</p>
  </div>}
- {informadas.length>0&&avisoVisible===avisoTransferencia&&<div role="status" style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af",textAlign:"center"}}><strong>Transferencia informada</strong><p>Gracias. Administración está verificando tu pago. Podés seguir utilizando tu credencial normalmente mientras se revisa. No vuelvas a pagar.</p><button type="button" style={{...boton,marginTop:4}} onClick={()=>setAvisoVisible("")}>Entendido</button></div>}
+ {informadas.length>0&&avisoVisible===avisoTransferencia&&<div role="status" style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af",textAlign:"center"}}><strong>Transferencia informada</strong><p>Gracias. Administración está verificando tu pago. La descarga de documentos permanece deshabilitada y el plazo de bloqueo continúa hasta la acreditación. No vuelvas a pagar.</p><button type="button" style={{...boton,marginTop:4}} onClick={()=>setAvisoVisible("")}>Entendido</button></div>}
  {fallo&&<p role="status" style={{...aviso,background:"#f1f5f9",color:"#475569"}}>No se pudo actualizar el estado del pago. Volvé a conectarte para verificarlo.</p>}
  {faltaAceptacion?<div style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af"}}>
  <strong>Importante: términos y condiciones</strong>
