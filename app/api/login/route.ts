@@ -260,6 +260,9 @@ export async function POST(request: Request) {
       )
     }
 
+    const pagoAcceso=await supabase.rpc("renacli_estado_pago_acceso",{p_id:matriculadoId})
+    if(pagoAcceso.error||typeof pagoAcceso.data?.bloqueado!=="boolean")return NextResponse.json({ok:false,mensaje:"No se pudo verificar el estado del pago. Volvé a intentar."},{status:503,headers:{"Cache-Control":"private, no-store"}})
+    const bloqueoEconomico=pagoAcceso.data.bloqueado===true
     const {
       data: codigoData,
       error: errorCodigo,
@@ -279,7 +282,7 @@ export async function POST(request: Request) {
     }
 
     const codigoVerificacion =
-      Array.isArray(codigoData) &&
+      !bloqueoEconomico && Array.isArray(codigoData) &&
       codigoData.length > 0
         ? codigoData[0]
             .codigo_verificacion
@@ -297,7 +300,7 @@ export async function POST(request: Request) {
      */
     let fotoFirmada: string | null = null
 
-    if (matriculado.foto_url) {
+    if (!bloqueoEconomico && matriculado.foto_url) {
       const marcador =
         "/storage/v1/object/public/fotos-matriculados/"
 
@@ -372,6 +375,7 @@ export async function POST(request: Request) {
         ok: true,
 
         tecnico: {
+          bloqueoEconomico,
           id: matriculado.id,
 
           matricula:
