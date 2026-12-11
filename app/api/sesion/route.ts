@@ -354,7 +354,8 @@ export async function GET(
 
     const pagoAcceso=await supabase.rpc("renacli_estado_pago_acceso",{p_id:matriculadoId})
     if(pagoAcceso.error||typeof pagoAcceso.data?.bloqueado!=="boolean")return NextResponse.json({ok:false,mensaje:"No se pudo verificar el estado del pago. Volvé a intentar."},{status:503,headers:{"Cache-Control":"private, no-store"}})
-    const bloqueoEconomico=pagoAcceso.data.bloqueado===true
+    const registroProvisorio=pagoAcceso.data.provisorio===true
+    const bloqueoEconomico=pagoAcceso.data.bloqueado===true&&pagoAcceso.data.vista_disponible!==true
     const {
       data: codigoData,
       error: errorCodigo,
@@ -447,6 +448,7 @@ export async function GET(
 
         tecnico: {
           bloqueoEconomico,
+          registroProvisorio,
           id:
             matriculado.id,
 
@@ -481,11 +483,10 @@ export async function GET(
             matriculado.telefono,
 
           fechaEmision:
-            matriculado.fecha_ultima_acreditacion ||
-            matriculado.fecha_emision,
+            registroProvisorio?null:(matriculado.fecha_ultima_acreditacion || matriculado.fecha_emision),
 
           fechaVencimiento:
-            matriculado.fecha_vencimiento,
+            registroProvisorio?null:matriculado.fecha_vencimiento,
 
           codigoVerificacion,
 
