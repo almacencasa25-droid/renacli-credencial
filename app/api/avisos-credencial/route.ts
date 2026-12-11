@@ -41,6 +41,13 @@ export async function GET(request:Request){
     return {importe:Number(o.importe),enlace,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
    })
   }
-  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true})
+  // Private notices are resolved only from the authenticated device identity.
+  const ahora=new Date().toISOString()
+  const [individuales,generales]=await Promise.all([
+   db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en").eq("alcance","individual").eq("matriculado_id",id).eq("matricula",m.numero_matricula).eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20),
+   db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en").eq("alcance","todos").eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20)
+  ])
+  const mensajes=individuales.error||generales.error?[]:[...(individuales.data||[]),...(generales.data||[])].sort((a,b)=>b.creado_en.localeCompare(a.creado_en))
+  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes})
  }catch{return json({ok:false},503)}
 }
