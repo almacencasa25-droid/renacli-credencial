@@ -27,9 +27,9 @@ export async function GET(request:Request){
   if(em||!m)return json({ok:false},503)
   const pago=await db.rpc("renacli_estado_pago_acceso",{p_id:id});if(pago.error||typeof pago.data?.pendiente!=="boolean")return json({ok:false},503)
   const aceptado=m.acepta_reglamento===true&&m.acepta_privacidad===true&&!!m.fecha_aceptacion_terminos&&m.version_reglamento==="1.1"&&m.version_privacidad==="1.0"
-  let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean;avisoId:string|null}[]=[]
+  let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean;avisoId:string|null;vence:string|null;arancel:number|null;descuento:number;vencida:boolean;enlaceComprobante:string|null}[]=[]
   if(m.fecha_vencimiento&&m.numero_matricula){
-   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente").eq("tipo","regularizacion")
+   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token,solicitud_vence_en,arancel_snapshot,descuento_snapshot").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente").eq("tipo","regularizacion")
    if(error)return json({ok:false},503)
    pendientes=(data||[]).map(o=>{
     let enlace:string|null=null
@@ -38,7 +38,9 @@ export async function GET(request:Request){
     if(o.canal_pago==="transferencia"){
       enlace=!transferenciaInformada&&typeof o.transferencia_token==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.transferencia_token)?"https://www.renacli.com.ar/pagar-transferencia/"+o.transferencia_token:null
     }
-    return {importe:Number(o.importe),enlace,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
+    const vencida=!!o.solicitud_vence_en&&Date.parse(o.solicitud_vence_en)<=Date.now()
+    const enlaceComprobante=o.canal_pago==="transferencia"?enlace:null
+    return {importe:Number(o.importe),enlace:vencida?null:enlace,vence:o.solicitud_vence_en||null,arancel:o.arancel_snapshot==null?null:Number(o.arancel_snapshot),descuento:Number(o.descuento_snapshot||0),vencida,enlaceComprobante,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
    })
   }
   // Private notices are resolved only from the authenticated device identity.
@@ -49,5 +51,27 @@ export async function GET(request:Request){
   ])
   const mensajes=individuales.error||generales.error?[]:[...(individuales.data||[]),...(generales.data||[])].sort((a,b)=>b.creado_en.localeCompare(a.creado_en))
   return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes})
+ }catch{return json({ok:false},503)}
+}
+
+export async function POST(request:Request){
+ try{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,secret=process.env.SUPABASE_SECRET_KEY
+  if(!url||!secret)return json({ok:false},503)
+  const origin=request.headers.get("origin")
+  if(origin!==new URL(request.url).origin&&origin!=="https://credencial.renacli.com.ar"&&origin!=="https://renacli-credencial.vercel.app")return json({ok:false},403)
+  const device=(request.headers.get("x-renacli-device-id")||"").trim()
+  const token=(await cookies()).get("renacli_credencial_session")?.value||""
+  const [rawId,bound,signature,...rest]=token.split(".")
+  const id=Number(rawId)
+  if(rest.length||!Number.isSafeInteger(id)||id<=0||device.length<8||device!==bound||!signature||!/^[0-9a-f]{64}$/i.test(signature))return json({ok:false},401)
+  const expected=createHmac("sha256",secret).update(id+":"+device).digest()
+  if(!timingSafeEqual(Buffer.from(signature,"hex"),expected))return json({ok:false},401)
+  const b=await request.json()
+  if(b.accion!=="vista_provisoria")return json({ok:false},400)
+  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+  const {data,error}=await db.rpc("renacli_consumir_vista_provisoria",{p_id:id,p_device:device})
+  if(error)return json({ok:false},503)
+  return json({ok:data===true},data===true?200:409)
  }catch{return json({ok:false},503)}
 }
