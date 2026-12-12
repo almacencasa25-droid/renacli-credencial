@@ -15,6 +15,27 @@ import QRCode from "qrcode"
 type MensajePrivado = {id:string;titulo:string;mensaje:string;creado_en:string}
 function MensajesPrivados({mensajes}:{mensajes:MensajePrivado[]}){return mensajes.length>0?<section aria-label="Mensajes de RENACLI" style={{margin:"16px 0",textAlign:"left"}}><h2 style={{fontSize:17,color:"#173b65"}}>Mensajes de RENACLI</h2>{mensajes.map(m=><article key={m.id} style={{border:"1px solid #d4a017",background:"#fff8e1",color:"#513600",padding:14,borderRadius:10,marginBottom:8}}><strong>{m.titulo}</strong><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.mensaje}</p><small>{new Date(m.creado_en).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</small></article>)}</section>:null}
 
+function SimulacionAlta({tecnico,salir}:{tecnico:Tecnico;salir:()=>void}){
+ const [fase,setFase]=useState<"inicio"|"vista"|"pago"|"vencido"|"acreditado">("inicio")
+ const [fin,setFin]=useState(0)
+ const [ahora,setAhora]=useState(Date.now())
+ const [qr,setQr]=useState("")
+ useEffect(()=>{const t=setInterval(()=>setAhora(Date.now()),1000);return()=>clearInterval(t)},[])
+ useEffect(()=>{let vivo=true;QRCode.toDataURL("RENACLI: SIMULACION SIN VALIDEZ - NO ES UN QR OFICIAL",{width:300,margin:2}).then(x=>{if(vivo)setQr(x)}).catch(()=>{});return()=>{vivo=false}},[])
+ useEffect(()=>{if(fase==="vista"&&fin&&ahora>=fin){setFase("pago");setFin(Date.now()+72*3600000)}},[fase,fin,ahora])
+ const pago=()=>{setFase("pago");setFin(Date.now()+72*3600000)}
+ const restante=Math.max(0,fin-ahora)
+ const boton={width:"100%",marginTop:12,padding:14,border:0,borderRadius:9,background:"#173b65",color:"white",fontWeight:800,cursor:"pointer"} as const
+ return <main style={{minHeight:"100dvh",background:"#fff7ed",padding:18,display:"grid",placeItems:"center",color:"#172033"}}><section style={{width:"100%",maxWidth:440,padding:22,background:"white",borderRadius:18,textAlign:"center",border:"3px solid #ea580c"}}>
+ <div style={{background:"#0b3553",borderRadius:12,padding:12}}><LogoInstitucional fondoOscuro/></div>
+ <p style={{background:"#ffedd5",padding:10,color:"#9a3412",fontWeight:800}}>MODO PRUEBA · NO GENERA DEUDA NI MODIFICA TU MATRÍCULA</p>
+ <p style={{fontWeight:800}}>{tecnico.matricula}</p>
+ {(fase==="inicio"||fase==="vista")&&<><h1 style={{color:"#92400e"}}>REGISTRO PROVISORIO</h1><p style={{color:"#991b1b",fontWeight:700}}>SIN VALIDEZ HASTA ACREDITAR EL PAGO (simulación)</p>{fase==="inicio"?<><p>Comprobá tus datos, fotografía y QR una única vez durante dos minutos.</p><button style={boton} disabled={!qr} onClick={()=>{setFin(Date.now()+120000);setFase("vista")}}>Ver mi credencial provisoria</button></>:<><p>Vista previa única · {Math.ceil(restante/1000)} segundos restantes</p>{tecnico.foto&&<img src={tecnico.foto} alt="Fotografía" style={{width:96,height:112,objectFit:"cover",borderRadius:10}}/>}<h2>{tecnico.nombre}</h2><p>{tecnico.especialidad||"Climatización y refrigeración"}</p>{qr&&<img src={qr} alt="QR ficticio sin validez" style={{width:155,height:155}}/>}<p>QR de simulación, no verificable como matrícula real.</p><button style={boton} onClick={pago}>Confirmo mis datos · Continuar al pago</button></>}</>}
+ {(fase==="pago"||fase==="vencido")&&<><h1 style={{color:"#991b1b"}}>PENDIENTE DE PAGO</h1><p>Tu credencial y los certificados permanecerían bloqueados hasta la acreditación.</p>{fase==="pago"?<><p>Tiempo para conservar el beneficio:</p><h2>{Math.floor(restante/3600000)} h {Math.floor(restante/60000)%60} min {Math.floor(restante/1000)%60} s</h2><p>Arancel habitual: <s>$70.000</s></p><h2 style={{color:"#166534"}}>$52.500</h2><p>Descuento del 25% · Ahorrás $17.500</p><button style={boton} onClick={()=>setFase("vencido")}>Simular vencimiento de 72 horas</button></>:<><h2 style={{color:"#92400e"}}>Beneficio vencido</h2><p>Arancel completo</p><h2>$70.000</h2></>}<button style={boton} onClick={()=>setFase("acreditado")}>Simular pago acreditado</button><p>Los controles de pago son ficticios. No se emite ninguna orden ni comprobante.</p></>}
+ {fase==="acreditado"&&<><h1 style={{color:"#166534"}}>PAGO ACREDITADO (SIMULACIÓN)</h1><p>La credencial quedaría habilitada y comenzaría su vigencia anual. Tu vigencia real no cambió.</p></>}
+ <button style={{...boton,background:"#475569"}} onClick={salir}>Salir de la prueba · Volver a mi credencial</button></section></main>
+}
+
 type Tecnico = {
   registroProvisorio?: boolean
   bloqueoEconomico?: boolean
@@ -499,6 +520,7 @@ export default function HomePage() {
   const [tecnico, setTecnico] =
     useState<Tecnico | null>(null)
   const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;provisorio?:boolean;vista_disponible?:boolean;vence_beneficio?:string|null;enlaces:{importe:number;enlace:string|null;transferenciaInformada:boolean;vence?:string|null;arancel?:number|null;descuento?:number;vencida?:boolean;enlaceComprobante?:string|null}[];mensajes:MensajePrivado[];consultado:number}|null>(null)
+  const [simulacionAlta,setSimulacionAlta]=useState(false)
   const [vistaHasta,setVistaHasta]=useState<{id:number;fin:number}|null>(null)
   const [vistaOcupada,setVistaOcupada]=useState(false)
   const [vistaError,setVistaError]=useState("")
@@ -1339,6 +1361,8 @@ export default function HomePage() {
     )
   }
 
+  const pruebaAltaDisponible=tecnico?.matricula==="RNC-447052"&&!!pagoActual&&!errorPago&&!pagoActual.pendiente&&!pagoActual.bloqueado&&Date.now()-pagoActual.consultado<=45000&&pagoActual.mensajes.some(m=>m.titulo==="PRUEBA INTERNA · SIMULAR ALTA")
+  if(tecnico&&consentimientoGuardado&&pruebaAltaDisponible&&simulacionAlta)return <SimulacionAlta tecnico={tecnico} salir={()=>setSimulacionAlta(false)}/>
   const vistaAbierta=!!tecnico&&vistaHasta?.id===tecnico.id&&Date.now()<vistaHasta.fin
   const vistaDisponible=!!pagoActual?.provisorio&&pagoActual.vista_disponible===true&&!errorPago&&Date.now()-pagoActual.consultado<=45000
   if(tecnico&&consentimientoGuardado&&pagoActual?.provisorio&&(vistaDisponible||vistaAbierta)&&!errorPago){
@@ -1599,6 +1623,7 @@ export default function HomePage() {
             </div>
 
             {pagoActual&&<MensajesPrivados mensajes={pagoActual.mensajes}/>}
+            {pruebaAltaDisponible&&<button type="button" onClick={()=>setSimulacionAlta(true)} style={{width:"100%",padding:14,margin:"12px 0",borderRadius:9,border:"2px solid #ea580c",background:"#fff7ed",color:"#9a3412",fontWeight:800}}>Iniciar prueba de matrícula provisoria</button>}
             {pagoPendiente&&<div role="status" style={{marginTop:14,padding:14,borderRadius:12,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",fontWeight:700}}>Descarga de certificados y credenciales PDF inhabilitada hasta la acreditación del pago. {pagoActual?.limite&&"Bloqueo de acceso: "+new Date(pagoActual.limite).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</div>}
             <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}/>
 
