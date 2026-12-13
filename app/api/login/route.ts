@@ -408,8 +408,9 @@ export async function POST(request: Request) {
           telefono:
             matriculado.telefono,
 
-          fechaEmision:
-            registroProvisorio?null:(matriculado.fecha_ultima_acreditacion || matriculado.fecha_emision),
+          fechaInscripcion: registroProvisorio?null:matriculado.fecha_emision,
+
+          fechaEmision: registroProvisorio?null:(matriculado.fecha_ultima_acreditacion || matriculado.fecha_emision),
 
           fechaVencimiento:
             registroProvisorio?null:matriculado.fecha_vencimiento,
