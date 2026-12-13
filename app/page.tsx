@@ -49,6 +49,7 @@ type Tecnico = {
   localidad: string | null
   provincia: string | null
   telefono: string | null
+  fechaInscripcion?: string | null
   fechaEmision: string | null
   fechaVencimiento: string | null
   codigoVerificacion: string | null
@@ -1685,9 +1686,9 @@ export default function HomePage() {
               />
 
               <Dato
-                titulo="Emisión"
+                titulo="Inscripto desde"
                 valor={formatearFecha(
-                  tecnico.fechaEmision
+                  tecnico.fechaInscripcion ?? null
                 )}
               />
 
