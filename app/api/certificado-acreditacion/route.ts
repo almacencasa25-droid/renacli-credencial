@@ -83,9 +83,14 @@ async function gestionar(req:Request,solicitar:boolean){
  if(error)return json({ok:false,mensaje:"No se pudo consultar la solicitud."},503)
  if(new URL(req.url).searchParams.get("descargar")==="1"){
  if(solicitar||c?.estado!=="aprobado")return json({ok:false,mensaje:"Certificado pendiente de autorización."},403)
- const {data:archivo,error:ep}=await db.from(tabla).select("pdf_base64").eq("id",c.id).eq("matriculado_id",s.matriculadoId).eq("estado","aprobado").single()
- if(ep||!archivo?.pdf_base64)return json({ok:false,mensaje:"Archivo no disponible."},503)
- return new NextResponse(Buffer.from(archivo.pdf_base64,"base64"),{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="Certificado-RENACLI-'+c.codigo_documento+'.pdf"',"Cache-Control":"private, no-store"}})
+ const secret=process.env.SUPABASE_SECRET_KEY!
+ const ts=String(Date.now()),id=String(c.id),matriculado=String(s.matriculadoId)
+ const firma=createHmac("sha256",secret).update("renacli:certificado-descarga:v1:"+id+":"+matriculado+":"+ts).digest("hex")
+ const r=await fetch("https://www.renacli.com.ar/api/certificados/descarga-actual",{method:"POST",headers:{"x-renacli-certificado":id,"x-renacli-matriculado":matriculado,"x-renacli-ts":ts,"x-renacli-firma":firma},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000)})
+ if(!r.ok||!r.headers.get("content-type")?.includes("application/pdf"))return json({ok:false,mensaje:"No se pudo preparar el certificado actualizado. Reintentá."},r.status===403?403:503)
+ const pdf=Buffer.from(await r.arrayBuffer())
+ if(pdf.subarray(0,5).toString()!=="%PDF-")return json({ok:false,mensaje:"Archivo no disponible."},503)
+ return new NextResponse(pdf,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="Certificado-RENACLI-'+c.codigo_documento+'.pdf"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}})
  }
  return json({ok:true,estado:c?.estado||"sin_solicitud",codigo:c?.codigo_documento||null})
  }catch{return json({ok:false,mensaje:"No se pudo completar la operación."},503)}
