@@ -62,6 +62,7 @@ type ResultadoLogin = {
   ok: boolean
   mensaje?: string
   sesion?: boolean
+  tramiteCerrado?: boolean
 
   tecnico?: Tecnico
   declaracion?: Declaracion | null
@@ -518,6 +519,7 @@ export default function HomePage() {
     "ok" | "error" | ""
   >("")
 
+  const [tramiteCerrado,setTramiteCerrado]=useState(false)
   const [tecnico, setTecnico] =
     useState<Tecnico | null>(null)
   const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;provisorio?:boolean;vista_disponible?:boolean;vence_beneficio?:string|null;enlaces:{importe:number;enlace:string|null;transferenciaInformada:boolean;vence?:string|null;arancel?:number|null;descuento?:number;vencida?:boolean;enlaceComprobante?:string|null}[];mensajes:MensajePrivado[];consultado:number}|null>(null)
@@ -539,7 +541,7 @@ export default function HomePage() {
   }
   const [errorPago,setErrorPago]=useState(false)
   const [reintentoPago,setReintentoPago]=useState(0)
-  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){if((tecnico?.bloqueoEconomico||tecnico?.registroProvisorio)&&d.pago.bloqueado===false){window.location.reload();return}setPago({id,...d.pago,enlaces:d.pendientes,mensajes:Array.isArray(d.mensajes)?d.mensajes:[],consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,tecnico?.bloqueoEconomico,tecnico?.registroProvisorio,dispositivoId,reintentoPago])
+  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(r.ok&&d.ok&&d.tramiteCerrado===true){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setTramiteCerrado(true)}return}if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){if((tecnico?.bloqueoEconomico||tecnico?.registroProvisorio)&&d.pago.bloqueado===false){window.location.reload();return}setPago({id,...d.pago,enlaces:d.pendientes,mensajes:Array.isArray(d.mensajes)?d.mensajes:[],consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,tecnico?.bloqueoEconomico,tecnico?.registroProvisorio,dispositivoId,reintentoPago])
   const pagoActual=pago?.id===tecnico?.id?pago:null
   const pagoPendiente=pagoActual?.pendiente===true
   const pagoBloqueado=!!(pagoActual&&(pagoActual.bloqueado||(pagoActual.pendiente&&pagoActual.limite&&Date.now()>=Date.parse(pagoActual.limite))))
@@ -757,6 +759,8 @@ export default function HomePage() {
 
         const resultado: ResultadoLogin =
           await respuesta.json()
+
+        if(respuesta.ok&&resultado.ok&&resultado.tramiteCerrado===true){setTecnico(null);setPago(null);setTramiteCerrado(true);return}
 
         if (
           respuesta.ok &&
@@ -1361,6 +1365,8 @@ export default function HomePage() {
       </main>
     )
   }
+
+  if(tramiteCerrado)return <main style={{minHeight:"100dvh",background:"#fff1f2",padding:20,display:"grid",placeItems:"center",color:"#172033"}}><section style={{width:"100%",maxWidth:440,background:"white",borderRadius:18,padding:24,textAlign:"center",boxShadow:"0 8px 30px #102d4522"}}><div style={{background:"#0b3553",borderRadius:12,padding:12}}><LogoInstitucional fondoOscuro/></div><h1 style={{fontSize:23,color:"#991b1b"}}>MATRÍCULA NO ASIGNADA</h1><p>Tu trámite de matriculación fue cerrado. El número reservado ha sido liberado y ya no está asignado a tu nombre.</p><p>Para matricularte nuevamente, iniciá un nuevo trámite con los requisitos y aranceles vigentes.</p><p>Si abonaste antes del cierre, contactá a Administración y presentá el comprobante. No vuelvas a pagar sin consultar.</p><a href="https://www.renacli.com.ar/" style={{display:"block",background:"#173b65",color:"white",padding:14,borderRadius:9,textDecoration:"none",fontWeight:800}}>Iniciar nuevo trámite</a><a href="https://www.renacli.com.ar/#contacto" style={{display:"block",marginTop:16,color:"#173b65"}}>Contactar a RENACLI</a><button type="button" onClick={()=>{setTramiteCerrado(false);setConsentimientoGuardado(false);setRequiereConsentimiento(false)}} style={{marginTop:16,border:0,background:"transparent",color:"#173b65",textDecoration:"underline"}}>Vincular una nueva credencial</button></section></main>
 
   const pruebaAltaDisponible=tecnico?.matricula==="RNC-447052"&&!!pagoActual&&!errorPago&&!pagoActual.pendiente&&!pagoActual.bloqueado&&Date.now()-pagoActual.consultado<=45000&&pagoActual.mensajes.some(m=>m.titulo==="PRUEBA INTERNA · SIMULAR ALTA")
   if(tecnico&&consentimientoGuardado&&pruebaAltaDisponible&&simulacionAlta)return <SimulacionAlta tecnico={tecnico} salir={()=>setSimulacionAlta(false)}/>
