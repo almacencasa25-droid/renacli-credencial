@@ -22,7 +22,12 @@ export async function GET(request:Request){
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
   const {data:cred,error:ec}=await db.from("credenciales_app_tecnico").select("dispositivo_id,habilitada").eq("matriculado_id",id).maybeSingle()
   if(ec)return json({ok:false},503)
-  if(!cred||cred.habilitada!==true||cred.dispositivo_id!==device)return json({ok:false},401)
+  if(!cred||cred.habilitada!==true||cred.dispositivo_id!==device){
+   const {data:cerrado,error}=await db.from("matriculados").select("numero_matricula,estado,registro_cancelado_en").eq("id",id).maybeSingle()
+   if(error)return json({ok:false},503)
+   if(cerrado?.registro_cancelado_en&&!cerrado.numero_matricula&&cerrado.estado==="baja_definitiva")return json({ok:true,tramiteCerrado:true})
+   return json({ok:false},401)
+  }
   const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,fecha_vencimiento,acepta_reglamento,acepta_privacidad,autoriza_publicacion,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",id).maybeSingle()
   if(em||!m)return json({ok:false},503)
   const pago=await db.rpc("renacli_estado_pago_acceso",{p_id:id});if(pago.error||typeof pago.data?.pendiente!=="boolean")return json({ok:false},503)
