@@ -60,6 +60,9 @@ export const dynamic="force-dynamic"
 export const runtime="nodejs"
 async function consultar(sesion:NonNullable<Awaited<ReturnType<typeof autenticar>>>){
  const pago=await sesion.supabase.rpc("renacli_estado_pago_acceso",{p_id:sesion.matriculadoId});if(pago.error||typeof pago.data?.pendiente!=="boolean")return {ok:false,estado:"error",mensaje:"No se pudo verificar el pago."};if(pago.data.pendiente)return {ok:true,estado:"no_disponible",mensaje:"Pago pendiente de acreditación."};
+ const habilitacion=await sesion.supabase.rpc("renacli_documentos_habilitados",{p_id:sesion.matriculadoId})
+ if(habilitacion.error||typeof habilitacion.data!=="boolean")return {ok:false,estado:"error",mensaje:"No se pudo verificar la asignación."}
+ if(!habilitacion.data)return {ok:true,estado:"no_disponible",mensaje:"Documentación inhabilitada hasta la asignación definitiva."}
  const {data:m,error:e}=await sesion.supabase.from("matriculados").select("estado,fecha_vencimiento,acepta_reglamento,acepta_privacidad,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",sesion.matriculadoId).maybeSingle()
  const hoy=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())
  if(e||!m)return {ok:false,estado:"error",mensaje:"No se pudo consultar la matrícula."}
