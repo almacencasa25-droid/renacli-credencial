@@ -267,6 +267,17 @@ export async function GET(
       }
     )
 
+    // Una sesión revocada solo puede consultar un aviso genérico de cierre.
+    if(partes.length===3){
+      const {data:m,error:em}=await supabase.from("matriculados").select("numero_matricula,estado,registro_cancelado_en").eq("id",matriculadoId).maybeSingle()
+      if(em)return NextResponse.json({ok:false,sesion:false},{status:503})
+      if(m?.registro_cancelado_en&&!m.numero_matricula&&m.estado==="baja_definitiva")return NextResponse.json({ok:true,sesion:false,tramiteCerrado:true},{headers:{"Cache-Control":"private, no-store"}})
+      const {data:cred,error:ec}=await supabase.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",matriculadoId).maybeSingle()
+      if(ec)return NextResponse.json({ok:false,sesion:false},{status:503})
+      // No revincular automáticamente un dispositivo cuya vinculación fue revocada.
+      if(cred?.habilitada!==true||cred.dispositivo_id!==dispositivoId)return eliminarSesion("Ingresá nuevamente con tu clave de vinculación.")
+    }
+
     /*
      * Comprobamos siempre contra
      * Supabase que este sea el
