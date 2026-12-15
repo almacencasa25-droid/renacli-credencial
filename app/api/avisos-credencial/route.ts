@@ -51,10 +51,18 @@ export async function GET(request:Request){
   // Private notices are resolved only from the authenticated device identity.
   const ahora=new Date().toISOString()
   const [individuales,generales]=await Promise.all([
-   db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en").eq("alcance","individual").eq("matriculado_id",id).eq("matricula",m.numero_matricula).eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20),
-   db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en").eq("alcance","todos").eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20)
+   db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en,mostrar_una_vez").eq("alcance","individual").eq("matriculado_id",id).eq("matricula",m.numero_matricula).eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20),
+   db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en,mostrar_una_vez").eq("alcance","todos").eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20)
   ])
-  const mensajes=individuales.error||generales.error?[]:[...(individuales.data||[]),...(generales.data||[])].sort((a,b)=>b.creado_en.localeCompare(a.creado_en))
+  const disponibles=individuales.error||generales.error?[]:[...(individuales.data||[]),...(generales.data||[])].sort((a,b)=>b.creado_en.localeCompare(a.creado_en))
+  const unicos=disponibles.filter(m=>m.mostrar_una_vez).map(m=>m.id)
+  let mensajes=disponibles
+  if(unicos.length){
+   const {data:leidos,error}=await db.from("renacli_mensajes_leidos").select("mensaje_id").eq("matriculado_id",id).in("mensaje_id",unicos)
+   // Si falla la consulta, no repetir avisos de una sola lectura ni bloquear el acceso.
+   const vistos=new Set((leidos||[]).map(m=>m.mensaje_id))
+   mensajes=disponibles.filter(m=>!m.mostrar_una_vez||(!error&&!vistos.has(m.id)))
+  }
   return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes})
  }catch{return json({ok:false},503)}
 }
@@ -73,8 +81,21 @@ export async function POST(request:Request){
   const expected=createHmac("sha256",secret).update(id+":"+device).digest()
   if(!timingSafeEqual(Buffer.from(signature,"hex"),expected))return json({ok:false},401)
   const b=await request.json()
-  if(b.accion!=="vista_provisoria")return json({ok:false},400)
+  if(!b||!["vista_provisoria","leer_aviso"].includes(b.accion))return json({ok:false},400)
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+  if(b.accion==="leer_aviso"){
+   if(typeof b.mensaje_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.mensaje_id))return json({ok:false},400)
+   const [cred,mat,aviso]=await Promise.all([
+    db.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",id).maybeSingle(),
+    db.from("matriculados").select("numero_matricula").eq("id",id).maybeSingle(),
+    db.from("renacli_mensajes_privados").select("alcance,matriculado_id,matricula").eq("id",b.mensaje_id).eq("mostrar_una_vez",true).eq("activo",true).or("vence_en.is.null,vence_en.gt."+new Date().toISOString()).maybeSingle()
+   ])
+   if(cred.error||mat.error||aviso.error)return json({ok:false},503)
+   if(!cred.data?.habilitada||cred.data.dispositivo_id!==device||!mat.data||!aviso.data)return json({ok:false},403)
+   if(aviso.data.alcance!=="todos"&&(aviso.data.alcance!=="individual"||aviso.data.matriculado_id!==id||aviso.data.matricula!==mat.data.numero_matricula))return json({ok:false},403)
+   const {error}=await db.from("renacli_mensajes_leidos").upsert({mensaje_id:b.mensaje_id,matriculado_id:id},{onConflict:"mensaje_id,matriculado_id",ignoreDuplicates:true})
+   return json({ok:!error},error?503:200)
+  }
   const {data,error}=await db.rpc("renacli_consumir_vista_provisoria",{p_id:id,p_device:device})
   if(error)return json({ok:false},503)
   return json({ok:data===true},data===true?200:409)
