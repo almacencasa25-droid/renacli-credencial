@@ -79,24 +79,27 @@ async function gestionar(req:Request,solicitar:boolean){
  if(!aceptacion)return json({ok:true,estado:"no_disponible"})
  const datos={matriculado_id:s.matriculadoId,numero_matricula:m.numero_matricula,fecha_emision:emision,fecha_vencimiento:m.fecha_vencimiento,categoria_tecnica:m.categoria_tecnica||"base"}
  if(solicitar){
- const {error}=await db.from(tabla).upsert({...datos,estado:"solicitado",apellido_nombre:m.apellido_nombre||"Sin nombre",especialidad:m.especialidad||"Refrigeración y climatización"},{onConflict:"matriculado_id,numero_matricula,fecha_emision,fecha_vencimiento,categoria_tecnica",ignoreDuplicates:true})
+ const {data:idSolicitud,error}=await db.rpc("renacli_solicitar_certificado_una_entrega",{p_id:s.matriculadoId})
  if(error)return json({ok:false,mensaje:"No se pudo registrar la solicitud."},503)
+ if(!idSolicitud)return json({ok:false,mensaje:"La matrícula no está habilitada para solicitar el certificado."},403)
  }
- const {data:c,error}=await db.from(tabla).select("id,estado,codigo_documento,solicitado_en,aprobado_en").match(datos).maybeSingle()
+ const {data:c,error}=await db.from(tabla).select("id,estado,codigo_documento,solicitado_en,aprobado_en,descargado_en").match(datos).order("solicitado_en",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle()
  if(error)return json({ok:false,mensaje:"No se pudo consultar la solicitud."},503)
  const autorizado=c?.estado==="aprobado"&&!!c.aprobado_en&&/^RPDF-[A-F0-9]{16}$/.test(c.codigo_documento||"")
  if(new URL(req.url).searchParams.get("descargar")==="1"){
  if(solicitar||!autorizado||!c)return json({ok:false,mensaje:"Certificado pendiente de autorización."},403)
+ if(c.descargado_en)return json({ok:false,estado:"descargado",mensaje:"Este certificado ya fue descargado. Solicitá otro para obtener una nueva autorización."},409)
  const secret=process.env.SUPABASE_SECRET_KEY!
  const ts=String(Date.now()),id=String(c.id),matriculado=String(s.matriculadoId)
  const firma=createHmac("sha256",secret).update("renacli:certificado-descarga:v1:"+id+":"+matriculado+":"+ts).digest("hex")
  const r=await fetch("https://www.renacli.com.ar/api/certificados/descarga-actual",{method:"POST",headers:{"x-renacli-certificado":id,"x-renacli-matriculado":matriculado,"x-renacli-ts":ts,"x-renacli-firma":firma},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000)})
+ if(r.status===409)return json({ok:false,estado:"descargado",mensaje:"La autorización ya fue utilizada o dejó de estar disponible. Consultá el estado y solicitá otro certificado."},409)
  if(!r.ok||!r.headers.get("content-type")?.includes("application/pdf"))return json({ok:false,mensaje:"No se pudo preparar el certificado actualizado. Reintentá."},r.status===403?403:503)
  const pdf=Buffer.from(await r.arrayBuffer())
  if(pdf.subarray(0,5).toString()!=="%PDF-")return json({ok:false,mensaje:"Archivo no disponible."},503)
  return new NextResponse(pdf,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="Certificado-RENACLI-'+c.codigo_documento+'.pdf"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}})
  }
- return json({ok:true,estado:c?.estado==="aprobado"&&!autorizado?"no_disponible":c?.estado||"sin_solicitud",codigo:autorizado?c?.codigo_documento:null,aprobado_en:autorizado?c?.aprobado_en:null})
+ return json({ok:true,estado:c?.descargado_en?"descargado":c?.estado==="aprobado"&&!autorizado?"no_disponible":c?.estado||"sin_solicitud",codigo:autorizado?c?.codigo_documento:null,aprobado_en:autorizado?c?.aprobado_en:null})
  }catch{return json({ok:false,mensaje:"No se pudo completar la operación."},503)}
 }
 export async function GET(r:Request){return gestionar(r,false)}

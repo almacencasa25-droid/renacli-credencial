@@ -635,17 +635,19 @@ export default function HomePage() {
     return()=>{activo=false;window.clearInterval(timer);window.removeEventListener("focus",consultarCertificado)}
   },[tecnico?.id,tecnico?.matricula,dispositivoId,consentimientoGuardado,declaracion?.datos.aceptado])
   async function gestionarCertificado(){
-    if(certificadoBusy||!["sin_solicitud","aprobado"].includes(certificado))return
+    if(certificadoBusy||!["sin_solicitud","aprobado","descargado"].includes(certificado))return
+    if(!window.confirm(certificado==="aprobado"?"Esta autorización permite una sola descarga. Guardá el PDF en tu dispositivo. Para obtener otro certificado deberás solicitar una nueva autorización. ¿Continuar?":"Cada certificado autorizado podrá descargarse una sola vez. Para obtener otro, deberás presentar una nueva solicitud y esperar la aprobación de Administración. ¿Enviar solicitud?"))return
     setCertificadoBusy(true);setCertificadoError("")
     try{
       const descarga=certificado==="aprobado"
       const r=await fetch("/api/certificado-acreditacion"+(descarga?"?descargar=1":""),{method:descarga?"GET":"POST",cache:"no-store",headers:{"x-renacli-device-id":dispositivoId}})
       if(descarga&&r.ok&&r.headers.get("content-type")?.includes("application/pdf")){
-        const blob=await r.blob(),file=new File([blob],"Certificado-RENACLI-"+tecnico?.matricula+".pdf",{type:"application/pdf"})
-        if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:"Certificado de acreditación RENACLI"});return}catch(e){if(e instanceof Error&&e.name==="AbortError")return}}
-        const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=file.name;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),3000);return
+        const blob=await r.blob()
+        setCertificado("descargado")
+        const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Certificado-RENACLI-"+tecnico?.matricula+".pdf";document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),10000);return
       }
       const d=await r.json()
+      if(d.estado==="descargado"){setCertificado("descargado");if(!r.ok)throw Error(d.mensaje||"La descarga ya fue utilizada.")}
       if(!r.ok||!d.ok)throw Error(d.mensaje||"No se pudo completar la operación.")
       setCertificado(d.estado);setCertificadoAutorizadoEn(d.aprobado_en||null)
     }catch(e){setCertificadoError(e instanceof Error?e.message:"No se pudo completar la operación.")}
@@ -1935,8 +1937,10 @@ export default function HomePage() {
               {estadoEfectivo.toLowerCase()==="vigente"&&<div style={{marginTop:16,padding:14,border:"1px solid #b4c6d4",borderRadius:12,background:"#f0f6fc",textAlign:"center"}}>
                 <strong style={{display:"block",color:"#173b65",fontSize:15}}>Certificado de acreditación</strong>
                 <p style={{fontSize:12,color:"#475569",lineHeight:1.5}}>Formato A4 vertical sin fotografía, con QR y código propio. Requiere autorización de RENACLI.</p>
-                <button type="button" onClick={gestionarCertificado} disabled={pagoPendiente||certificadoBusy||!["sin_solicitud","aprobado"].includes(certificado)} style={{border:0,borderRadius:10,background:certificado==="aprobado"?"#166534":certificado==="solicitado"?"#b45309":"#173b65",color:"white",padding:"12px 18px",fontSize:13,fontWeight:700,opacity:certificadoBusy ? 0.65 : 1}}>{pagoPendiente?"Pago pendiente · certificado bloqueado":certificadoBusy?"Procesando…":certificado==="aprobado"?"Descargar certificado autorizado":certificado==="solicitado"?"Solicitud pendiente de autorización":certificado==="rechazado"?"Solicitud rechazada":certificado==="no_disponible"?"Certificado no disponible":certificado==="sin_solicitud"?"Solicitar certificado":"Consultando autorización…"}</button>
+                <p role="note" style={{fontSize:13,color:"#78350f",background:"#fffbeb",border:"1px solid #fcd34d",padding:12,borderRadius:9,lineHeight:1.5}}><strong>Importante: descarga única.</strong> Cada certificado autorizado podrá descargarse una sola vez. Guardá el PDF en tu dispositivo. Si necesitás otro certificado, deberás realizar una nueva solicitud y esperar la autorización de Administración.</p>
+                <button type="button" onClick={gestionarCertificado} disabled={pagoPendiente||certificadoBusy||!["sin_solicitud","aprobado","descargado"].includes(certificado)} style={{border:0,borderRadius:10,background:certificado==="aprobado"?"#166534":certificado==="solicitado"?"#b45309":"#173b65",color:"white",padding:"12px 18px",fontSize:13,fontWeight:700,opacity:certificadoBusy ? 0.65 : 1}}>{pagoPendiente?"Pago pendiente · certificado bloqueado":certificadoBusy?"Procesando…":certificado==="aprobado"?"Descargar certificado autorizado":certificado==="solicitado"?"Solicitud pendiente de autorización":certificado==="rechazado"?"Solicitud rechazada":certificado==="no_disponible"?"Certificado no disponible":certificado==="sin_solicitud"?"Solicitar certificado":certificado==="descargado"?"Solicitar otro certificado":"Consultando autorización…"}</button>
                 {certificado==="aprobado"&&certificadoAutorizadoEn&&<p role="status" style={{fontSize:12,color:"#166534",fontWeight:700}}>Autorizado por Administración el {new Date(certificadoAutorizadoEn).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}.</p>}
+                {certificado==="descargado"&&<p role="status" style={{fontSize:12,color:"#475569",fontWeight:700}}>La autorización anterior ya fue utilizada. Podés solicitar un nuevo certificado.</p>}
                 {certificado==="solicitado"&&<p style={{fontSize:12,color:"#92400e"}}>El botón de descarga aparecerá cuando Administración autorice tu solicitud.</p>}
                 {certificadoError&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{certificadoError}</p>}
               </div>}
