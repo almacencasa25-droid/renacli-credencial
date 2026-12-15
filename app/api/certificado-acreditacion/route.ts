@@ -79,13 +79,14 @@ async function gestionar(req:Request,solicitar:boolean){
  if(!aceptacion)return json({ok:true,estado:"no_disponible"})
  const datos={matriculado_id:s.matriculadoId,numero_matricula:m.numero_matricula,fecha_emision:emision,fecha_vencimiento:m.fecha_vencimiento,categoria_tecnica:m.categoria_tecnica||"base"}
  if(solicitar){
- const {error}=await db.from(tabla).upsert({...datos,apellido_nombre:m.apellido_nombre||"Sin nombre",especialidad:m.especialidad||"Refrigeración y climatización"},{onConflict:"matriculado_id,numero_matricula,fecha_emision,fecha_vencimiento,categoria_tecnica",ignoreDuplicates:true})
+ const {error}=await db.from(tabla).upsert({...datos,estado:"solicitado",apellido_nombre:m.apellido_nombre||"Sin nombre",especialidad:m.especialidad||"Refrigeración y climatización"},{onConflict:"matriculado_id,numero_matricula,fecha_emision,fecha_vencimiento,categoria_tecnica",ignoreDuplicates:true})
  if(error)return json({ok:false,mensaje:"No se pudo registrar la solicitud."},503)
  }
- const {data:c,error}=await db.from(tabla).select("id,estado,codigo_documento,solicitado_en").match(datos).maybeSingle()
+ const {data:c,error}=await db.from(tabla).select("id,estado,codigo_documento,solicitado_en,aprobado_en").match(datos).maybeSingle()
  if(error)return json({ok:false,mensaje:"No se pudo consultar la solicitud."},503)
+ const autorizado=c?.estado==="aprobado"&&!!c.aprobado_en&&/^RPDF-[A-F0-9]{16}$/.test(c.codigo_documento||"")
  if(new URL(req.url).searchParams.get("descargar")==="1"){
- if(solicitar||c?.estado!=="aprobado")return json({ok:false,mensaje:"Certificado pendiente de autorización."},403)
+ if(solicitar||!autorizado||!c)return json({ok:false,mensaje:"Certificado pendiente de autorización."},403)
  const secret=process.env.SUPABASE_SECRET_KEY!
  const ts=String(Date.now()),id=String(c.id),matriculado=String(s.matriculadoId)
  const firma=createHmac("sha256",secret).update("renacli:certificado-descarga:v1:"+id+":"+matriculado+":"+ts).digest("hex")
@@ -95,7 +96,7 @@ async function gestionar(req:Request,solicitar:boolean){
  if(pdf.subarray(0,5).toString()!=="%PDF-")return json({ok:false,mensaje:"Archivo no disponible."},503)
  return new NextResponse(pdf,{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="Certificado-RENACLI-'+c.codigo_documento+'.pdf"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}})
  }
- return json({ok:true,estado:c?.estado||"sin_solicitud",codigo:c?.codigo_documento||null})
+ return json({ok:true,estado:c?.estado==="aprobado"&&!autorizado?"no_disponible":c?.estado||"sin_solicitud",codigo:autorizado?c?.codigo_documento:null,aprobado_en:autorizado?c?.aprobado_en:null})
  }catch{return json({ok:false,mensaje:"No se pudo completar la operación."},503)}
 }
 export async function GET(r:Request){return gestionar(r,false)}

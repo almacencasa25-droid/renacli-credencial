@@ -615,6 +615,7 @@ export default function HomePage() {
   }
 
   const [certificado,setCertificado]=useState("")
+  const [certificadoAutorizadoEn,setCertificadoAutorizadoEn]=useState<string|null>(null)
   const [certificadoError,setCertificadoError]=useState("")
   const [certificadoBusy,setCertificadoBusy]=useState(false)
   useEffect(()=>{
@@ -625,16 +626,16 @@ export default function HomePage() {
         const r=await fetch("/api/certificado-acreditacion",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId}})
         const d=await r.json()
         if(!r.ok||!d.ok)throw Error()
-        if(activo){setCertificado(d.estado);setCertificadoError("")}
-      }catch{if(activo)setCertificadoError("No se pudo consultar el certificado. Volvé a intentar.")}
+        if(activo){setCertificado(d.estado);setCertificadoAutorizadoEn(d.aprobado_en||null);setCertificadoError("")}
+      }catch{if(activo){setCertificado("");setCertificadoAutorizadoEn(null);setCertificadoError("No se pudo consultar el certificado. Volvé a intentar.")}}
     }
-    setCertificado("");void consultarCertificado()
+    setCertificado("");setCertificadoAutorizadoEn(null);void consultarCertificado()
     const timer=window.setInterval(consultarCertificado,30000)
     window.addEventListener("focus",consultarCertificado)
     return()=>{activo=false;window.clearInterval(timer);window.removeEventListener("focus",consultarCertificado)}
   },[tecnico?.id,tecnico?.matricula,dispositivoId,consentimientoGuardado,declaracion?.datos.aceptado])
   async function gestionarCertificado(){
-    if(certificadoBusy)return
+    if(certificadoBusy||!["sin_solicitud","aprobado"].includes(certificado))return
     setCertificadoBusy(true);setCertificadoError("")
     try{
       const descarga=certificado==="aprobado"
@@ -646,7 +647,7 @@ export default function HomePage() {
       }
       const d=await r.json()
       if(!r.ok||!d.ok)throw Error(d.mensaje||"No se pudo completar la operación.")
-      setCertificado(d.estado)
+      setCertificado(d.estado);setCertificadoAutorizadoEn(d.aprobado_en||null)
     }catch(e){setCertificadoError(e instanceof Error?e.message:"No se pudo completar la operación.")}
     finally{setCertificadoBusy(false)}
   }
@@ -1934,7 +1935,8 @@ export default function HomePage() {
               {estadoEfectivo.toLowerCase()==="vigente"&&<div style={{marginTop:16,padding:14,border:"1px solid #b4c6d4",borderRadius:12,background:"#f0f6fc",textAlign:"center"}}>
                 <strong style={{display:"block",color:"#173b65",fontSize:15}}>Certificado de acreditación</strong>
                 <p style={{fontSize:12,color:"#475569",lineHeight:1.5}}>Formato A4 vertical sin fotografía, con QR y código propio. Requiere autorización de RENACLI.</p>
-                <button type="button" onClick={gestionarCertificado} disabled={pagoPendiente||certificadoBusy||["solicitado","rechazado","no_disponible"].includes(certificado)} style={{border:0,borderRadius:10,background:certificado==="aprobado"?"#166534":certificado==="solicitado"?"#b45309":"#173b65",color:"white",padding:"12px 18px",fontSize:13,fontWeight:700,opacity:certificadoBusy ? 0.65 : 1}}>{pagoPendiente?"Pago pendiente · certificado bloqueado":certificadoBusy?"Procesando…":certificado==="aprobado"?"Descargar certificado":certificado==="solicitado"?"Solicitud pendiente de autorización":certificado==="rechazado"?"Solicitud rechazada":certificado==="no_disponible"?"Certificado no disponible":"Solicitar certificado"}</button>
+                <button type="button" onClick={gestionarCertificado} disabled={pagoPendiente||certificadoBusy||!["sin_solicitud","aprobado"].includes(certificado)} style={{border:0,borderRadius:10,background:certificado==="aprobado"?"#166534":certificado==="solicitado"?"#b45309":"#173b65",color:"white",padding:"12px 18px",fontSize:13,fontWeight:700,opacity:certificadoBusy ? 0.65 : 1}}>{pagoPendiente?"Pago pendiente · certificado bloqueado":certificadoBusy?"Procesando…":certificado==="aprobado"?"Descargar certificado autorizado":certificado==="solicitado"?"Solicitud pendiente de autorización":certificado==="rechazado"?"Solicitud rechazada":certificado==="no_disponible"?"Certificado no disponible":certificado==="sin_solicitud"?"Solicitar certificado":"Consultando autorización…"}</button>
+                {certificado==="aprobado"&&certificadoAutorizadoEn&&<p role="status" style={{fontSize:12,color:"#166534",fontWeight:700}}>Autorizado por Administración el {new Date(certificadoAutorizadoEn).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}.</p>}
                 {certificado==="solicitado"&&<p style={{fontSize:12,color:"#92400e"}}>El botón de descarga aparecerá cuando Administración autorice tu solicitud.</p>}
                 {certificadoError&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{certificadoError}</p>}
               </div>}
