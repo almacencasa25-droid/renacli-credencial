@@ -577,6 +577,7 @@ export default function HomePage() {
     autorizaPublicacionActual,
     setAutorizaPublicacionActual,
   ] = useState(false)
+  const [autorizaPublicacionInicial,setAutorizaPublicacionInicial]=useState(false)
 
   const [
     llegoFinalReglamento,
@@ -1305,7 +1306,7 @@ export default function HomePage() {
             autorizaPublicacion:
               actualizandoReglamento
                 ? autorizaPublicacionActual
-                : true,
+                : autorizaPublicacionInicial,
           }),
         }
       )
@@ -2538,9 +2539,10 @@ export default function HomePage() {
               >
                 {actualizandoReglamento
                   ? "Al continuar, confirmás la aceptación del Reglamento General RENACLI versión 1.1 y de la Política de Privacidad versión 1.0. Se conservará tu elección anterior respecto de la autorización de publicación."
-                  : "Al continuar, autorizás la publicación de los datos necesarios para la identificación y verificación pública de tu matrícula RENACLI, conforme la Política de Privacidad aceptada."}
+                  : "La publicación de datos es voluntaria e independiente de la aceptación del Reglamento y la Política de Privacidad."}
               </div>
 
+              {!actualizandoReglamento&&<label style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,marginBottom:14,borderRadius:10,background:"#f0f9ff",color:"#164e63",fontSize:14,lineHeight:1.5}}><input type="checkbox" checked={autorizaPublicacionInicial} onChange={e=>setAutorizaPublicacionInicial(e.target.checked)} style={{width:20,height:20,flexShrink:0}}/><span><strong>Autorizo la publicación de mis datos (opcional).</strong><br/>Podrán mostrarse nombre y apellido, fotografía, teléfono, localidad, provincia y especialidad en la verificación pública de mi matrícula. Puedo retirar la autorización desde mi credencial.</span></label>}
               <button
                 type="button"
                 onClick={
