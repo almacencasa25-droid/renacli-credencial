@@ -81,8 +81,16 @@ export async function POST(request:Request){
   const expected=createHmac("sha256",secret).update(id+":"+device).digest()
   if(!timingSafeEqual(Buffer.from(signature,"hex"),expected))return json({ok:false},401)
   const b=await request.json()
-  if(!b||!["vista_provisoria","leer_aviso"].includes(b.accion))return json({ok:false},400)
+  if(!b||!["vista_provisoria","leer_aviso","publicacion"].includes(b.accion))return json({ok:false},400)
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+  if(b.accion==="publicacion"){
+   if(process.env.VERCEL_ENV==="preview")return json({ok:false,mensaje:"Los cambios no están disponibles en vista previa."},403)
+   if(typeof b.autoriza!=="boolean"||b.confirmar!==true)return json({ok:false,mensaje:"Confirmá expresamente tu decisión."},400)
+   const {data,error}=await db.rpc("renacli_cambiar_publicacion",{p_id:id,p_device:device,p_autoriza:b.autoriza})
+   if(error){console.error("Error registrando la autorización de publicación",error.code);return json({ok:false,mensaje:"No se pudo registrar tu decisión. Volvé a intentar."},503)}
+   if(data!=="ok")return json({ok:false,mensaje:data==="terminos"?"Primero aceptá los términos vigentes.":"La sesión no es válida. Ingresá nuevamente."},403)
+   return json({ok:true,autorizaPublicacion:b.autoriza})
+  }
   if(b.accion==="leer_aviso"){
    if(typeof b.mensaje_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.mensaje_id))return json({ok:false},400)
    const [cred,mat,aviso]=await Promise.all([
