@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { abiertaComoAplicacion } from "../instalacion"
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -19,6 +20,7 @@ export default function InstalarPage() {
 
   const [instalada, setInstalada] =
     useState(false)
+  const [abierta, setAbierta] = useState(false)
 
   useEffect(() => {
     const userAgent =
@@ -29,12 +31,9 @@ export default function InstalarPage() {
 
     setEsIphone(iphone)
 
-    if (
-      window.matchMedia(
-        "(display-mode: standalone)"
-      ).matches
-    ) {
+    if (abiertaComoAplicacion()) {
       setInstalada(true)
+      setAbierta(true)
     }
 
     function guardarEvento(evento: Event) {
@@ -285,18 +284,16 @@ export default function InstalarPage() {
           </>
         )}
 
-        <a
-          href="/"
-          style={{
-            display: "inline-block",
-            marginTop: "24px",
-            color: "#075985",
-            fontWeight: "bold",
-            textDecoration: "none",
-          }}
-        >
-          Abrir Credencial Digital
-        </a>
+        {abierta ? (
+          <a href="/" style={{display: "inline-block", marginTop: 24, color: "#075985", fontWeight: "bold", textDecoration: "none"}}>
+            Abrir Credencial Digital
+          </a>
+        ) : (
+          <div style={{marginTop: 24, padding: 14, borderRadius: 10, textAlign: "left", background: "#e0f2fe", color: "#075985", lineHeight: 1.6}}>
+            Si llegaste desde WhatsApp, abrí el enlace en Chrome (Android) o Safari (iPhone) para instalar RENACLI.
+            <p style={{marginBottom: 0}}><strong>Una vez instalada, cerrá esta página y tocá el ícono RENACLI de tu pantalla de inicio.</strong> Ingresá tu matrícula y clave únicamente allí.</p>
+          </div>
+        )}
       </div>
     </main>
   )

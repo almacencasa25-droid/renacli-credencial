@@ -2,6 +2,7 @@
 
 import NovedadesPopup from "./NovedadesPopup"
 import AvisosCredencial from "./AvisosCredencial"
+import { abiertaComoAplicacion } from "./instalacion"
 
 import {
   FormEvent,
@@ -517,6 +518,7 @@ export default function HomePage() {
     setDispositivoListo,
   ] = useState(false)
 
+  const [aplicacionInstalada, setAplicacionInstalada] = useState(false)
   const [mostrarInicio, setMostrarInicio] = useState(true)
   useEffect(() => {
     const temporizador = setTimeout(() => setMostrarInicio(false), 2500)
@@ -700,6 +702,7 @@ export default function HomePage() {
    * la matrícula ni la contraseña.
    */
   useEffect(() => {
+    setAplicacionInstalada(abiertaComoAplicacion())
     try {
       const claveLocal =
         "renacli_dispositivo_id"
@@ -728,6 +731,9 @@ export default function HomePage() {
         claveLocal,
         nuevo
       )
+      if (localStorage.getItem(claveLocal) !== nuevo) {
+        throw new Error("No se pudo conservar el identificador")
+      }
 
       setDispositivoId(nuevo)
       setDispositivoListo(true)
@@ -737,17 +743,12 @@ export default function HomePage() {
         error
       )
 
-      /*
-       * Si localStorage fallara,
-       * generamos igualmente uno
-       * para evitar bloquear la pantalla.
-       */
-      const temporal =
-        crearDispositivoId()
-
-      setInstalacionNueva(true)
-      setDispositivoId(temporal)
+      // No vincular una credencial con un identificador temporal que se perdería.
+      setDispositivoId("")
       setDispositivoListo(true)
+      setComprobandoSesion(false)
+      setTipoMensaje("error")
+      setMensaje("No se pudo guardar la identificación de esta instalación. Abrí RENACLI desde su ícono y habilitá el almacenamiento del navegador.")
     }
   }, [])
 
@@ -1208,6 +1209,7 @@ export default function HomePage() {
             matricula,
             clave,
             dispositivoId,
+            instalada: abiertaComoAplicacion(),
           }),
         }
       )
@@ -2633,6 +2635,12 @@ export default function HomePage() {
           </p>
         </div>
 
+        {!aplicacionInstalada && (
+          <div style={{marginBottom: 18, padding: 14, borderRadius: 10, background: "#e0f2fe", color: "#075985", fontSize: 14, lineHeight: 1.5}}>
+            <strong>¿Primera vinculación?</strong> Instalá RENACLI y abrí la aplicación desde su ícono en la pantalla de inicio. No ingreses por WhatsApp ni desde el navegador antes de instalarla.
+            <a href="/instalar" style={{display: "block", marginTop: 10, fontWeight: 700, color: "#075985"}}>Instalar aplicación</a>
+          </div>
+        )}
         <form
           onSubmit={
             enviarFormulario
@@ -2692,7 +2700,8 @@ export default function HomePage() {
             type="submit"
             disabled={
               cargando ||
-              !dispositivoListo
+              !dispositivoListo ||
+              !dispositivoId
             }
             style={{
               width: "100%",

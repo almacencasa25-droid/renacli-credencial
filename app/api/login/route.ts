@@ -163,34 +163,60 @@ export async function POST(request: Request) {
      * Otro teléfono:
      * devuelve false.
      */
-    const {
-      data: dispositivoPermitido,
-      error: errorDispositivo,
-    } = await supabase.rpc(
-      "vincular_dispositivo_app_tecnico",
-      {
-        p_matriculado_id:
-          matriculadoId,
-
-        p_dispositivo_id:
-          dispositivoId,
-      }
-    )
-
-    if (errorDispositivo) {
-      console.error(
-        "Error vinculando dispositivo:",
-        errorDispositivo
-      )
-
-      return NextResponse.json(
+    let dispositivoPermitido = false
+    if (body.instalada === true) {
+      // Solo el inicio desde la aplicación permite crear una vinculación.
+      const { data, error } = await supabase.rpc(
+        "vincular_dispositivo_app_tecnico",
         {
-          ok: false,
-          mensaje:
-            "No se pudo verificar el dispositivo.",
-        },
-        { status: 500 }
+          p_matriculado_id: matriculadoId,
+          p_dispositivo_id: dispositivoId,
+        }
       )
+      if (error) {
+        console.error("Error vinculando dispositivo:", error)
+        return NextResponse.json({ ok: false, mensaje: "No se pudo verificar el dispositivo." }, { status: 500 })
+      }
+      dispositivoPermitido = data === true
+    } else {
+      // Compatibilidad: un navegador previamente vinculado puede continuar,
+      // pero jamás recibe una vinculación nueva ni sustituye la existente.
+      const { data: credencial, error } = await supabase
+        .from("credenciales_app_tecnico")
+        .select("habilitada,dispositivo_id")
+        .eq("matriculado_id", matriculadoId)
+        .maybeSingle()
+      if (error || !credencial) {
+        console.error("Error verificando vinculación:", error)
+        return NextResponse.json({ ok: false, mensaje: "No se pudo verificar el dispositivo." }, { status: 500 })
+      }
+      if (credencial.habilitada !== true) {
+        return NextResponse.json({ ok: false, mensaje: "Acceso a la aplicación deshabilitado." }, { status: 403 })
+      }
+      if (!credencial.dispositivo_id) {
+        return NextResponse.json({
+          ok: false,
+          codigo: "INSTALACION_REQUERIDA",
+          mensaje: "Para vincular tu credencial por primera vez, instalá RENACLI y abrí la aplicación desde su ícono. Este navegador no quedará vinculado.",
+        }, { status: 403, headers: { "Cache-Control": "private, no-store" } })
+      }
+      if (credencial.dispositivo_id === dispositivoId) {
+        const ahora = new Date().toISOString()
+        // El filtro evita recrear una vinculación si se revoca durante el ingreso.
+        const { data: actualizada, error: errorAcceso } = await supabase
+          .from("credenciales_app_tecnico")
+          .update({ ultimo_acceso: ahora, updated_at: ahora })
+          .eq("matriculado_id", matriculadoId)
+          .eq("dispositivo_id", dispositivoId)
+          .eq("habilitada", true)
+          .select("id")
+          .maybeSingle()
+        if (errorAcceso) {
+          console.error("Error registrando acceso:", errorAcceso)
+          return NextResponse.json({ ok: false, mensaje: "No se pudo verificar el dispositivo." }, { status: 500 })
+        }
+        dispositivoPermitido = !!actualizada
+      }
     }
 
     if (dispositivoPermitido !== true) {
