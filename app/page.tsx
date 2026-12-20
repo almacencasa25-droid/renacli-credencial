@@ -1655,7 +1655,7 @@ export default function HomePage() {
             {pagoActual&&<MensajesPrivados mensajes={pagoActual.mensajes} dispositivoId={dispositivoId}/>}
             {pruebaAltaDisponible&&<button type="button" onClick={()=>setSimulacionAlta(true)} style={{width:"100%",padding:14,margin:"12px 0",borderRadius:9,border:"2px solid #ea580c",background:"#fff7ed",color:"#9a3412",fontWeight:800}}>Iniciar prueba de matrícula provisoria</button>}
             {pagoPendiente&&<div role="status" style={{marginTop:14,padding:14,borderRadius:12,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",fontWeight:700}}>Descarga de certificados y credenciales PDF inhabilitada hasta la acreditación del pago. {pagoActual?.limite&&"Bloqueo de acceso: "+new Date(pagoActual.limite).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</div>}
-            <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}/>
+            <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}>
 
             {avisoVencimiento ? (
               <div
@@ -1970,6 +1970,7 @@ export default function HomePage() {
                 </div>
               ) : null}
             </div>
+            </AvisosCredencial>
           </div>
         </section>
 
@@ -2544,7 +2545,7 @@ export default function HomePage() {
                   : "La publicación de datos es voluntaria e independiente de la aceptación del Reglamento y la Política de Privacidad."}
               </div>
 
-              {!actualizandoReglamento&&<label style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,marginBottom:14,borderRadius:10,background:"#f0f9ff",color:"#164e63",fontSize:14,lineHeight:1.5}}><input type="checkbox" checked={autorizaPublicacionInicial} onChange={e=>setAutorizaPublicacionInicial(e.target.checked)} style={{width:20,height:20,flexShrink:0}}/><span><strong>Autorizo la publicación de mis datos (opcional).</strong><br/>Podrán mostrarse nombre y apellido, fotografía, teléfono, localidad, provincia y especialidad en la verificación pública de mi matrícula. Puedo retirar la autorización desde mi credencial.</span></label>}
+              {!actualizandoReglamento&&<label style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,marginBottom:14,borderRadius:10,background:"#f0f9ff",color:"#164e63",fontSize:14,lineHeight:1.5}}><input type="checkbox" checked={autorizaPublicacionInicial} onChange={e=>setAutorizaPublicacionInicial(e.target.checked)} style={{width:20,height:20,flexShrink:0}}/><span><strong>Autorizo la publicación de mis datos (opcional).</strong><br/>Podrán mostrarse nombre y apellido, fotografía, teléfono, localidad, provincia y especialidad en la verificación pública de mi matrícula. Puedo retirar la autorización desde la sección Privacidad, al final de mi credencial.</span></label>}
               <button
                 type="button"
                 onClick={

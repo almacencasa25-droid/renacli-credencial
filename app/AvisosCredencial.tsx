@@ -1,13 +1,14 @@
 "use client"
 
 import {useEffect,useState,useRef} from "react"
+import type {ReactNode} from "react"
 type Datos={ok:boolean;pendientes:{importe:number;enlace:string|null;transferenciaInformada?:boolean;avisoId?:string|null}[];aceptado:boolean;autorizaPublicacion:boolean}
-type Props={dispositivoId:string;matriculadoId:number;matricula:string;consentimientoGuardado:boolean;reglamento:string;privacidad:string}
+type Props={dispositivoId:string;matriculadoId:number;matricula:string;consentimientoGuardado:boolean;reglamento:string;privacidad:string;children?:ReactNode}
 const aviso={marginTop:14,padding:14,borderRadius:12,lineHeight:1.5,fontSize:14} as const
 const boton={display:"inline-block",padding:"10px 14px",borderRadius:9,border:0,background:"#075985",color:"white",fontWeight:700,textDecoration:"none",cursor:"pointer"} as const
 const dinero=new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"})
 const MES=30*24*60*60*1000
-export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,consentimientoGuardado,reglamento,privacidad}:Props){
+export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,consentimientoGuardado,reglamento,privacidad,children}:Props){
  const [datos,setDatos]=useState<Datos|null>(null)
  const [fallo,setFallo]=useState(false)
  const [recordatorio,setRecordatorio]=useState(false)
@@ -71,7 +72,17 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
   }catch(e){setMensajePublicacion(e instanceof Error?e.message:"No se pudo guardar tu decisión.")}
   finally{guardandoRef.current=false;setGuardandoPublicacion(false)}
  }
- return <div aria-label="Avisos de RENACLI">
+ const panelPublicacion=<div style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af"}}>
+ <strong>{faltaPublicacion?"Autorización de publicación pendiente":"Autorización de publicación vigente"}</strong>
+ <p>{faltaPublicacion?"Podés decidir si querés que tus datos se muestren en la consulta pública de RENACLI.":"Podés retirar tu autorización en cualquier momento."}</p>
+ <p>Si autorizás, se podrán mostrar tu nombre y apellido, fotografía, teléfono, localidad, provincia y especialidad junto con los datos de tu matrícula. No se publican el DNI, el domicilio exacto ni el correo electrónico mediante esta autorización.</p>
+ <p>La publicación es voluntaria. Esta elección no modifica tu matrícula ni la aceptación del Reglamento General y la Política de Privacidad.</p>
+ <label style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,background:"white",borderRadius:9,fontWeight:700}}><input type="checkbox" checked={confirmarPublicacion} onChange={e=>setConfirmarPublicacion(e.target.checked)} disabled={guardandoPublicacion||fallo} style={{width:20,height:20,flexShrink:0}}/>{faltaPublicacion?"Leí la información y autorizo expresamente la publicación de mis datos en la consulta pública de RENACLI.":"Confirmo que deseo retirar mi autorización de publicación."}</label>
+ <button type="button" disabled={!confirmarPublicacion||guardandoPublicacion||fallo} onClick={guardarPublicacion} style={{...boton,marginTop:10,width:"100%",background:!confirmarPublicacion||guardandoPublicacion||fallo?"#64748b":"#075985",cursor:!confirmarPublicacion||guardandoPublicacion||fallo?"not-allowed":"pointer"}}>{guardandoPublicacion?"Guardando...":faltaPublicacion?"ACEPTO Y AUTORIZO":"RETIRAR AUTORIZACIÓN"}</button>
+ {mensajePublicacion&&<p role="status" style={{fontWeight:700}}>{mensajePublicacion}</p>}
+ </div>
+ return <>
+ <div aria-label="Avisos de RENACLI">
  {porAbonar.length>0&&<div role="status" style={{...aviso,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",textAlign:"center"}}>
  <strong style={{display:"block",fontSize:16}}>⚠ MATRÍCULA PENDIENTE DE PAGO</strong>
  <p>Recordá regularizar el pago de tu matrícula RENACLI. No se pueden descargar documentos hasta acreditar el pago. La credencial se bloqueará al cumplirse 24 horas desde la generación de la solicitud de pago.</p>
@@ -86,19 +97,17 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
  <strong>Importante: términos y condiciones</strong>
  <p>Para utilizar la credencial debés leer y aceptar el Reglamento General y la Política de Privacidad vigentes. Mientras no los aceptes, no podrás completar la activación ni acceder normalmente a la credencial. La verificación pública de tus datos depende de la autorización correspondiente.</p>
  </div>:null}
- {!faltaAceptacion&&datos?.aceptado===true&&<div style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af"}}>
- <strong>{faltaPublicacion?"Autorización de publicación pendiente":"Autorización de publicación vigente"}</strong>
- <p>{faltaPublicacion?"Podés decidir si querés que tus datos se muestren en la consulta pública de RENACLI.":"Podés retirar tu autorización en cualquier momento."}</p>
- <p>Si autorizás, se podrán mostrar tu nombre y apellido, fotografía, teléfono, localidad, provincia y especialidad junto con los datos de tu matrícula. No se publican el DNI, el domicilio exacto ni el correo electrónico mediante esta autorización.</p>
- <p>La publicación es voluntaria. Esta elección no modifica tu matrícula ni la aceptación del Reglamento General y la Política de Privacidad.</p>
- <label style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,background:"white",borderRadius:9,fontWeight:700}}><input type="checkbox" checked={confirmarPublicacion} onChange={e=>setConfirmarPublicacion(e.target.checked)} disabled={guardandoPublicacion||fallo} style={{width:20,height:20,flexShrink:0}}/>{faltaPublicacion?"Leí la información y autorizo expresamente la publicación de mis datos en la consulta pública de RENACLI.":"Confirmo que deseo retirar mi autorización de publicación."}</label>
- <button type="button" disabled={!confirmarPublicacion||guardandoPublicacion||fallo} onClick={guardarPublicacion} style={{...boton,marginTop:10,width:"100%",background:!confirmarPublicacion||guardandoPublicacion||fallo?"#64748b":"#075985",cursor:!confirmarPublicacion||guardandoPublicacion||fallo?"not-allowed":"pointer"}}>{guardandoPublicacion?"Guardando...":faltaPublicacion?"ACEPTO Y AUTORIZO":"RETIRAR AUTORIZACIÓN"}</button>
- {mensajePublicacion&&<p role="status" style={{fontWeight:700}}>{mensajePublicacion}</p>}
- </div>}
+ {!faltaAceptacion&&datos?.aceptado===true&&faltaPublicacion&&panelPublicacion}
  {!faltaAceptacion&&!faltaPublicacion&&recordatorio&&datos?.aceptado===true&&<div style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af"}}>
  <strong>Recordatorio de términos y condiciones</strong><p>Recordá mantener tus datos actualizados y respetar el reglamento y las buenas prácticas. Si RENACLI actualiza los términos, deberás aceptar la versión vigente para continuar usando la credencial. La publicación de datos requiere la autorización correspondiente.</p>
  <details><summary style={{cursor:"pointer",fontWeight:700}}>Consultar Reglamento y Política de Privacidad</summary><div style={{whiteSpace:"pre-wrap",maxHeight:240,overflowY:"auto",background:"white",padding:10,marginTop:8}}>{reglamento}{"\n\n"}{privacidad}</div></details>
  <button type="button" onClick={recordarDespues} style={{...boton,marginTop:10}}>Entendido</button>
  </div>}
  </div>
+ {children}
+ {!faltaAceptacion&&datos?.aceptado===true&&datos.autorizaPublicacion===true&&<details style={{marginTop:18,color:"#64748b",fontSize:12,textAlign:"left"}}>
+ <summary style={{cursor:"pointer",fontWeight:600}}>Privacidad</summary>
+ {panelPublicacion}
+ </details>}
+ </>
 }
