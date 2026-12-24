@@ -8,29 +8,56 @@ import {
   FormEvent,
   UIEvent,
   useEffect,
+  useRef,
   useState,
 } from "react"
 
 import QRCode from "qrcode"
 
 type MensajePrivado = {id:string;titulo:string;mensaje:string;creado_en:string;mostrar_una_vez?:boolean}
+const SALUDO_NAVIDAD_2026_ID = "d0acc2c8-34fa-450c-8417-a09579862a67"
 function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];dispositivoId:string}){
  const [ocultos,setOcultos]=useState<string[]>([])
  const [ocupado,setOcupado]=useState<string|null>(null)
  const [error,setError]=useState("")
+ const [errorId,setErrorId]=useState<string|null>(null)
+ const [pospuesto,setPospuesto]=useState(false)
+ const dialogo=useRef<HTMLDialogElement>(null)
  const visibles=mensajes.filter(m=>!ocultos.includes(m.id))
+ const saludo=visibles.find(m=>m.id===SALUDO_NAVIDAD_2026_ID&&m.mostrar_una_vez)
+ const normales=visibles.filter(m=>m.id!==SALUDO_NAVIDAD_2026_ID)
+ const saludoId=saludo?.id
+ useEffect(()=>{
+  const d=dialogo.current
+  if(!d)return
+  if(saludoId&&!pospuesto&&!d.open){try{d.showModal()}catch{d.setAttribute("open","")}}
+  else if((!saludoId||pospuesto)&&d.open)d.close()
+ },[saludoId,pospuesto])
  async function entendido(id:string){
   if(ocupado)return
-  setOcupado(id);setError("")
+  setOcupado(id);setError("");setErrorId(null)
   try{
    const r=await fetch("/api/avisos-credencial",{method:"POST",headers:{"Content-Type":"application/json","x-renacli-device-id":dispositivoId},body:JSON.stringify({accion:"leer_aviso",mensaje_id:id}),cache:"no-store"})
    const d=await r.json()
    if(!r.ok||!d.ok)throw Error()
+   if(id===SALUDO_NAVIDAD_2026_ID&&dialogo.current?.open)dialogo.current.close()
    setOcultos(v=>[...v,id])
-  }catch{setError("No se pudo confirmar la lectura. Volvé a intentar.")}
+  }catch{setErrorId(id);setError("No se pudo confirmar la lectura. Volvé a intentar.")}
   finally{setOcupado(null)}
  }
- return visibles.length>0?<section aria-label="Mensajes de RENACLI" style={{margin:"16px 0",textAlign:"left"}}><h2 style={{fontSize:17,color:"#173b65"}}>Mensajes de RENACLI</h2>{visibles.map(m=><article key={m.id} style={{border:"1px solid #d4a017",background:"#fff8e1",color:"#513600",padding:14,borderRadius:10,marginBottom:8}}><strong>{m.titulo}</strong><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.mensaje}</p><small>{new Date(m.creado_en).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</small>{m.mostrar_una_vez&&<div style={{marginTop:12}}><button type="button" onClick={()=>entendido(m.id)} disabled={!!ocupado} style={{width:"100%",border:0,borderRadius:8,padding:12,background:"#173b65",color:"white",fontWeight:700}}>{ocupado===m.id?"Confirmando…":"Entendido"}</button><p style={{fontSize:11,textAlign:"center",marginBottom:0}}>Al confirmar, este aviso no volverá a aparecer.</p></div>}</article>)}{error&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{error}</p>}</section>:null
+ return <>
+ {saludo&&!pospuesto&&<dialog ref={dialogo} aria-labelledby="renacli-navidad-titulo" onCancel={e=>{e.preventDefault();if(!ocupado){dialogo.current?.close();setPospuesto(true)}}} style={{position:"fixed",inset:0,margin:"auto",width:"min(92vw,440px)",maxHeight:"88dvh",boxSizing:"border-box",padding:10,border:0,borderRadius:20,background:"white",color:"#172033",boxShadow:"0 25px 80px #0f172a80",overflow:"auto"}}>
+  <img src="/navidad-2026.webp" alt="RENACLI — saludo navideño" width={1050} height={350} style={{display:"block",width:"100%",height:"auto",borderRadius:12}}/>
+  <div style={{padding:"18px 14px 12px",textAlign:"center"}}>
+   <h2 id="renacli-navidad-titulo" style={{fontSize:"clamp(23px,6vw,31px)",lineHeight:1.15,color:"#092b52",margin:"0 0 16px",fontWeight:800}}>{saludo.titulo}</h2>
+   <p style={{fontSize:16,lineHeight:1.5,color:"#334155",whiteSpace:"pre-line",margin:"0 0 20px",overflowWrap:"anywhere"}}>{saludo.mensaje}</p>
+   <button type="button" onClick={()=>entendido(saludo.id)} disabled={!!ocupado} style={{width:"100%",padding:"14px 12px",border:0,borderRadius:12,background:"#075fbc",color:"white",fontSize:18,fontWeight:800,cursor:ocupado?"wait":"pointer"}}>{ocupado===saludo.id?"Confirmando…":"¡Muchas gracias!"}</button>
+   {errorId===saludo.id&&<><p role="alert" style={{color:"#991b1b",fontSize:13}}>{error}</p><button type="button" onClick={()=>{dialogo.current?.close();setPospuesto(true)}} style={{background:"none",border:0,textDecoration:"underline",color:"#475569",padding:10,cursor:"pointer"}}>Cerrar por ahora</button></>}
+  </div>
+ </dialog>}
+ <style>{'dialog[aria-labelledby="renacli-navidad-titulo"]::backdrop{background:rgba(15,23,42,.65)}'}</style>
+ {normales.length>0&&<section aria-label="Mensajes de RENACLI" style={{margin:"16px 0",textAlign:"left"}}><h2 style={{fontSize:17,color:"#173b65"}}>Mensajes de RENACLI</h2>{normales.map(m=><article key={m.id} style={{border:"1px solid #d4a017",background:"#fff8e1",color:"#513600",padding:14,borderRadius:10,marginBottom:8}}><strong>{m.titulo}</strong><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.mensaje}</p><small>{new Date(m.creado_en).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</small>{m.mostrar_una_vez&&<div style={{marginTop:12}}><button type="button" onClick={()=>entendido(m.id)} disabled={!!ocupado} style={{width:"100%",border:0,borderRadius:8,padding:12,background:"#173b65",color:"white",fontWeight:700}}>{ocupado===m.id?"Confirmando…":"Entendido"}</button><p style={{fontSize:11,textAlign:"center",marginBottom:0}}>Al confirmar, este aviso no volverá a aparecer.</p></div>}</article>)}{error&&errorId!==SALUDO_NAVIDAD_2026_ID&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{error}</p>}</section>}
+ </>
 }
 
 function SimulacionAlta({tecnico,salir}:{tecnico:Tecnico;salir:()=>void}){
