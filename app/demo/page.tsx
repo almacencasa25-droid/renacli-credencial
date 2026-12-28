@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import QRCode from "qrcode"
 
 const DURACION = 10 * 60 * 1000
-const CLAVE = "renacli-demo-credencial-v1-fin"
+const CLAVE = "renacli-demo-credencial-v2-fin"
 const CONTACTO = "https://www.renacli.com.ar/#contacto"
 const WHATSAPP = "https://wa.me/5491165770839?text=" + encodeURIComponent("Hola, probé la demo de la Credencial Digital RENACLI. Quisiera información para obtener mi matrícula.")
 const FOTO_VIRTUAL = "https://test.renacli.com.ar/masculino.webp"
