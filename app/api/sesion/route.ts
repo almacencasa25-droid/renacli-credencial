@@ -275,7 +275,14 @@ export async function GET(
       const {data:cred,error:ec}=await supabase.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",matriculadoId).maybeSingle()
       if(ec)return NextResponse.json({ok:false,sesion:false},{status:503})
       // No revincular automáticamente un dispositivo cuya vinculación fue revocada.
-      if(cred?.habilitada!==true||cred.dispositivo_id!==dispositivoId)return eliminarSesion("Ingresá nuevamente con tu clave de vinculación.")
+      if(cred?.habilitada!==true||cred.dispositivo_id!==dispositivoId){
+        if(cred?.habilitada===false&&cred.dispositivo_id===null&&m?.numero_matricula){
+          const {data:impago,error:ei}=await supabase.from("renacli_ordenes_pago").select("id").eq("matriculado_id",matriculadoId).eq("matricula_snapshot",m.numero_matricula).not("desvinculado_impago_en","is",null).limit(1)
+          if(ei)return NextResponse.json({ok:false,sesion:false},{status:503})
+          if(impago?.length)return eliminarSesion("Plazo de pago vencido. Tu teléfono fue desvinculado. Si ya abonaste, enviá el comprobante a RENACLI.")
+        }
+        return eliminarSesion("Ingresá nuevamente con tu clave de vinculación.")
+       }
     }
 
     /*

@@ -26,15 +26,16 @@ export async function GET(request:Request){
    const {data:cerrado,error}=await db.from("matriculados").select("numero_matricula,estado,registro_cancelado_en").eq("id",id).maybeSingle()
    if(error)return json({ok:false},503)
    if(cerrado?.registro_cancelado_en&&!cerrado.numero_matricula&&cerrado.estado==="baja_definitiva")return json({ok:true,tramiteCerrado:true})
+    if(cred?.habilitada===false&&cred.dispositivo_id===null&&cerrado?.numero_matricula){const {data:impago,error:ei}=await db.from("renacli_ordenes_pago").select("id").eq("matriculado_id",id).eq("matricula_snapshot",cerrado.numero_matricula).not("desvinculado_impago_en","is",null).limit(1);if(ei)return json({ok:false},503);if(impago?.length)return json({ok:false,pagoVencido:true},401)}
    return json({ok:false},401)
   }
   const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,fecha_vencimiento,acepta_reglamento,acepta_privacidad,autoriza_publicacion,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",id).maybeSingle()
   if(em||!m)return json({ok:false},503)
   const pago=await db.rpc("renacli_estado_pago_acceso",{p_id:id});if(pago.error||typeof pago.data?.pendiente!=="boolean")return json({ok:false},503)
   const aceptado=m.acepta_reglamento===true&&m.acepta_privacidad===true&&!!m.fecha_aceptacion_terminos&&m.version_reglamento==="1.1"&&m.version_privacidad==="1.0"
-  let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean;avisoId:string|null;vence:string|null;arancel:number|null;descuento:number;vencida:boolean;enlaceComprobante:string|null}[]=[]
+  let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean;avisoId:string|null;vence:string|null;desvinculacionVence:string|null;arancel:number|null;descuento:number;vencida:boolean;enlaceComprobante:string|null}[]=[]
   if(m.fecha_vencimiento&&m.numero_matricula){
-   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token,solicitud_vence_en,arancel_snapshot,descuento_snapshot").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente").eq("tipo","regularizacion")
+   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token,solicitud_vence_en,desvinculacion_vence_en,arancel_snapshot,descuento_snapshot").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente").eq("tipo","regularizacion")
    if(error)return json({ok:false},503)
    pendientes=(data||[]).map(o=>{
     let enlace:string|null=null
@@ -45,7 +46,7 @@ export async function GET(request:Request){
     }
     const vencida=!!o.solicitud_vence_en&&Date.parse(o.solicitud_vence_en)<=Date.now()
     const enlaceComprobante=o.canal_pago==="transferencia"?enlace:null
-    return {importe:Number(o.importe),enlace:vencida?null:enlace,vence:o.solicitud_vence_en||null,arancel:o.arancel_snapshot==null?null:Number(o.arancel_snapshot),descuento:Number(o.descuento_snapshot||0),vencida,enlaceComprobante,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
+    return {importe:Number(o.importe),enlace:vencida?null:enlace,vence:o.solicitud_vence_en||null,desvinculacionVence:o.desvinculacion_vence_en||null,arancel:o.arancel_snapshot==null?null:Number(o.arancel_snapshot),descuento:Number(o.descuento_snapshot||0),vencida,enlaceComprobante,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
    })
   }
   // Private notices are resolved only from the authenticated device identity.
