@@ -7,7 +7,10 @@ const DURACION = 10 * 60 * 1000
 const CLAVE = "renacli-demo-credencial-v1-fin"
 const CONTACTO = "https://www.renacli.com.ar/#contacto"
 const WHATSAPP = "https://wa.me/5491165770839?text=" + encodeURIComponent("Hola, probé la demo de la Credencial Digital RENACLI. Quisiera información para obtener mi matrícula.")
-type Seccion = "credencial" | "documentacion" | "garantias" | "valoracion" | "certificado"
+const FOTO_VIRTUAL = "https://test.renacli.com.ar/masculino.webp"
+const NOMBRE_VIRTUAL = "Martín Vega"
+const MATRICULA_VIRTUAL = "RNC-TEST-0001"
+type Seccion = "pdf" | "valoracion" | "certificado"
 
 function leerFin(): number | null {
   const raw = localStorage.getItem(CLAVE)
@@ -16,13 +19,6 @@ function leerFin(): number | null {
   return Number.isSafeInteger(fin) && fin > 0 && fin <= Date.now() + DURACION ? fin : 0
 }
 
-const opciones: {id: Seccion; titulo: string; descripcion: string; icono: string}[] = [
-  { id: "credencial", titulo: "Ver credencial", descripcion: "Vista de la identificación digital", icono: "▣" },
-  { id: "documentacion", titulo: "Ver documentación", descripcion: "Documentación profesional registrada", icono: "▤" },
-  { id: "garantias", titulo: "Garantías de instalación", descripcion: "Certificados de garantía verificables", icono: "✓" },
-  { id: "valoracion", titulo: "Solicitar valoración", descripcion: "Opiniones de los clientes por QR", icono: "★" },
-  { id: "certificado", titulo: "Certificado de acreditación", descripcion: "Solicitud de certificado profesional", icono: "▧" },
-]
 
 function Logo() {
   const [error, setError] = useState(false)
@@ -41,7 +37,9 @@ export default function DemoCredencial() {
   const [error, setError] = useState(false)
   const [qr, setQr] = useState("")
   const [seccion, setSeccion] = useState<Seccion | null>(null)
-  const [confirmado, setConfirmado] = useState(false)
+  const [fotoError, setFotoError] = useState(false)
+  const [qrValoracion, setQrValoracion] = useState("")
+  const [certificadoSolicitado, setCertificadoSolicitado] = useState(false)
 
   useEffect(() => {
     function sincronizar() {
@@ -68,6 +66,9 @@ export default function DemoCredencial() {
     QRCode.toDataURL("RENACLI - DEMOSTRACION SIN VALIDEZ. No corresponde a una matricula real.", {width: 250, margin: 2})
       .then(imagen => { if (vivo) setQr(imagen) })
       .catch(() => {})
+    QRCode.toDataURL("RENACLI - QR DE VALORACION DE DEMOSTRACION SIN VALIDEZ.", {width: 250, margin: 2})
+      .then(imagen => { if (vivo) setQrValoracion(imagen) })
+      .catch(() => {})
     return () => { vivo = false }
   }, [activo])
 
@@ -92,8 +93,15 @@ export default function DemoCredencial() {
   const vencida = typeof fin === "number" && !activo && !error
   const abrir = (id: Seccion) => {
     if (typeof fin !== "number" || Date.now() >= fin || error) return
-    setSeccion(id); setConfirmado(false)
+    setSeccion(id)
   }
+
+  useEffect(() => {
+    if (!seccion) return
+    function cerrar(e: KeyboardEvent) { if (e.key === "Escape") setSeccion(null) }
+    window.addEventListener("keydown", cerrar)
+    return () => window.removeEventListener("keydown", cerrar)
+  }, [seccion])
 
   return <main className="renacli-demo">
     <style>{`
@@ -121,7 +129,8 @@ export default function DemoCredencial() {
       .demo-green{background:#15803d}
       .demo-outlined{background:white;color:#17466b;border:1px solid #b5cbe0}
       .demo-intro .demo-button,.demo-intro .demo-link{margin-top:14px}
-      .demo-avatar{display:grid;place-items:center;width:120px;height:145px;background:#edf3f8;border:3px solid #dbe5ee;border-radius:16px;margin:0 auto 15px;overflow:hidden}
+      .demo-avatar{display:grid;place-items:center;width:135px;height:165px;background:#edf3f8;border:4px solid #e2e8f0;border-radius:18px;margin:0 auto 18px;overflow:hidden;box-shadow:0 8px 20px #0f172a1f}
+      .demo-avatar img{width:100%;height:100%;object-fit:cover;display:block}
       .demo-avatar span{color:#64748b;font-size:12px;font-weight:700;align-self:end;padding:8px}
       .demo-person{width:76px;height:84px;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px}
       .demo-person i:first-child{width:40px;height:40px;border-radius:50%;background:#94a3b8}
@@ -142,21 +151,35 @@ export default function DemoCredencial() {
       .demo-qr img{display:block;width:160px;height:160px;margin:0 auto 9px}
       .demo-qr strong{font-size:12px;color:#9a3412}
       .demo-qr p,.demo-note{font-size:12px;color:#64748b;line-height:1.5;margin:7px 0 0}
-      .demo-functions{margin-top:22px}
-      .demo-functions h3{font-size:17px;margin:0 0 10px}
-      .demo-option{display:flex;align-items:center;gap:12px;border:1px solid #dbe5ee;background:#fff;border-radius:12px;padding:13px 11px;width:100%;text-align:left;cursor:pointer;color:#17466b;margin-bottom:8px}
-      .demo-option:hover{background:#f0f7fd}
-      .demo-option-icon{display:grid;place-items:center;width:37px;height:37px;flex-shrink:0;background:#e0f2fe;color:#075985;border-radius:9px;font-size:21px;font-weight:bold}
-      .demo-option-text{flex:1;min-width:0}
-      .demo-option-text strong{display:block;font-size:14px}
-      .demo-option-text small{display:block;margin-top:3px;color:#64748b;font-size:11px}
-      .demo-panel{padding:15px;border:1px solid #bfdbfe;border-radius:12px;background:#f0f7ff;margin:12px 0 18px;line-height:1.5}
-      .demo-panel h3{margin:0 0 5px}
-      .demo-panel p{margin:8px 0;color:#475569;font-size:13px}
-      .demo-panel .demo-button{margin-top:12px}
-      .demo-panel-confirm{background:#dcfce7;padding:10px;border-radius:8px;color:#166534;font-size:13px;font-weight:700;margin-top:10px}
-      .demo-panel-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
-      .demo-panel-list li{background:white;padding:9px 11px;border-radius:8px;font-size:13px;color:#475569}
+
+      .demo-real-card{margin-top:18px;padding:15px;border:1px solid #dbe4ec;border-radius:14px;text-align:center}
+      .demo-real-card p,.demo-action-note{font-size:11px;color:#64748b;line-height:1.5;margin:7px 0 0}
+      .demo-real-button{border:0;border-radius:10px;background:#17466b;color:white;font-size:12px;font-weight:bold;padding:10px 15px;cursor:pointer;line-height:1.5}
+      .demo-real-button:hover{filter:brightness(.94)}
+      .demo-real-button:focus-visible{outline:3px solid #fb923c;outline-offset:2px}
+      .demo-real-button:disabled{cursor:default;opacity:.85}
+      .demo-rating{margin-top:20px;text-align:center}
+      .demo-rating .demo-real-button{background:#15803d;padding:10px 18px;font-size:13px}
+      .demo-cert{margin-top:16px;padding:14px;border:1px solid #b4c6d4;border-radius:12px;background:#f0f6fc;text-align:center}
+      .demo-cert>strong{display:block;color:#173b65;font-size:15px}
+      .demo-cert>p{color:#475569;font-size:12px;line-height:1.5}
+      .demo-cert .demo-real-button{padding:12px 18px;background:#173b65;font-size:13px}
+      .demo-cert .demo-real-button:disabled{background:#b45309}
+      .demo-cert .demo-warning{font-size:13px;color:#78350f;background:#fffbeb;border:1px solid #fcd34d;padding:12px;border-radius:9px;line-height:1.5}
+      .demo-disclaimer{margin-top:18px;padding:12px;text-align:center;background:#f1f5f9;border-radius:12px;color:#475569;font-size:11px;line-height:1.5}
+      .demo-timestamp{margin-top:18px;padding:14px;border-radius:14px;background:#eff6ff;border:1px solid #bfdbfe}
+      .demo-timestamp small{display:block;font-size:11px;font-weight:bold;color:#475569}
+      .demo-timestamp strong{display:block;margin-top:4px;color:#0f172a;font-size:14px}
+      .demo-dialog-overlay{position:fixed;inset:0;z-index:10;padding:16px;background:#0f172abf;display:grid;place-items:center}
+      .demo-dialog{width:min(100%,380px);max-height:90dvh;overflow:auto;background:white;border-radius:20px;padding:20px;text-align:center;box-shadow:0 20px 60px #0005}
+      .demo-dialog h2{font-size:21px;margin:0;color:#0f172a}
+      .demo-dialog p{margin:10px 0;font-size:13px;line-height:1.5;color:#475569}
+      .demo-dialog img{max-width:100%;object-fit:contain}
+      .demo-dialog .demo-qr-img{width:190px;height:190px}
+      .demo-pdf-sample{background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:12px 0}
+      .demo-pdf-sample .demo-pdf-photo{width:85px;height:110px;object-fit:cover;border-radius:9px;display:block;margin:10px auto}
+      .demo-dialog .demo-alert{border:1px solid #fdba74;border-radius:7px}
+      .demo-dialog .demo-outlined{width:auto;display:inline-block;margin-top:12px;padding:9px 18px;font-size:13px}
       .demo-foot{text-align:center;margin-top:21px;padding-top:15px;border-top:1px solid #e2e8f0}
       .demo-foot a{color:#075985;font-weight:800;font-size:13px;text-decoration:underline}
       @media(max-width:350px){.demo-body{padding:15px}.demo-intro{padding:24px 16px}.demo-number{font-size:23px}}
@@ -188,37 +211,61 @@ export default function DemoCredencial() {
         </div>
         <div className="demo-body">
           <div className="demo-identity">
-            <div className="demo-avatar" aria-label="Imagen de muestra"><div className="demo-person" aria-hidden="true"><i/><i/></div><span>FOTO DE MUESTRA</span></div>
-            <h2>Técnico de demostración</h2>
+            <div className="demo-avatar">{fotoError ? <><div className="demo-person" aria-hidden="true"><i/><i/></div><span>FOTO DE MUESTRA</span></> : <img src={FOTO_VIRTUAL} alt={"Foto del técnico virtual " + NOMBRE_VIRTUAL} onError={() => setFotoError(true)} />}</div>
+            <h2>{NOMBRE_VIRTUAL}</h2>
+            <p style={{margin:"5px 0",color:"#9a3412",fontSize:12,fontWeight:700}}>Técnico virtual · Datos ficticios</p>
             <small>MATRÍCULA DE EJEMPLO</small>
-            <div className="demo-number">RNC-DEMO</div>
+            <div className="demo-number">{MATRICULA_VIRTUAL}</div>
             <span className="demo-status">● VIGENTE (SIMULADO)</span>
           </div>
           <div className="demo-category"><small>CATEGORÍA PROFESIONAL</small><strong>Técnico acreditado</strong><p>Acreditación técnica en climatización y refrigeración.</p></div>
           <div className="demo-grid">
             <Dato titulo="Especialidad" valor="Climatización y refrigeración"/>
-            <Dato titulo="Ubicación" valor="Buenos Aires (ejemplo)"/>
+            <Dato titulo="Ubicación" valor="Villa Demostración, Buenos Aires"/>
             <Dato titulo="Inscripción" valor="Ejemplo"/>
             <Dato titulo="Vencimiento" valor="Ejemplo"/>
           </div>
           <div className="demo-qr">{qr ? <img src={qr} alt="QR de ejemplo: demostración sin validez"/> : <p>Preparando QR de ejemplo…</p>}<strong>QR DE DEMOSTRACIÓN · NO VERIFICA UNA MATRÍCULA</strong><p>En la credencial real, un QR permite consultar el estado del técnico registrado.</p></div>
-          <section className="demo-functions" aria-label="Funciones de la credencial">
-            <h3>Funciones de la credencial</h3>
-            {opciones.map(op => <div key={op.id}>
-              <button type="button" className="demo-option" aria-expanded={seccion === op.id} onClick={() => seccion === op.id ? setSeccion(null) : abrir(op.id)}>
-                <span aria-hidden="true" className="demo-option-icon">{op.icono}</span><span className="demo-option-text"><strong>{op.titulo}</strong><small>{op.descripcion}</small></span><span aria-hidden="true">{seccion === op.id ? "−" : "›"}</span>
-              </button>
-              {seccion === op.id && <div className="demo-panel">
-                <h3>{op.titulo}</h3>
-                {op.id === "credencial" && <><p><strong>Técnico de demostración · RNC-DEMO</strong></p><p>La credencial real identifica al técnico con su fotografía, categoría, estado y QR de verificación. Este ejemplo no puede descargarse ni utilizarse como identificación.</p></>}
-                {op.id === "documentacion" && <><p>Los documentos del técnico pueden consultarse desde su credencial cuando corresponda.</p><ul className="demo-panel-list"><li>Seguro · Ejemplo de documento registrado</li><li>Antecedentes penales · Ejemplo de documento registrado</li></ul></>}
-                {op.id === "garantias" && <><p>Ejemplo de garantía de instalación de aire acondicionado. Los matriculados vigentes pueden emitir sus garantías desde el sistema.</p><ul className="demo-panel-list"><li>Equipo: aire acondicionado split</li><li>Garantía: 12 meses (ejemplo)</li><li>Estado: simulación, no emitida</li></ul><button className="demo-button" type="button" onClick={() => setConfirmado(true)}>Simular emisión</button></>}
-                {op.id === "valoracion" && <><p>Los matriculados pueden solicitar al cliente una valoración de su trabajo mediante un QR independiente.</p><button className="demo-button" type="button" onClick={() => setConfirmado(true)}>Simular solicitud</button></>}
-                {op.id === "certificado" && <><p>El certificado real requiere la autorización de RENACLI. En esta demo no se generan certificados oficiales.</p><button className="demo-button" type="button" onClick={() => setConfirmado(true)}>Simular solicitud de certificado</button></>}
-                {confirmado && <div role="status" className="demo-panel-confirm">Simulación completada. No se generó ningún registro ni documento real.</div>}
-              </div>}
-            </div>)}
-          </section>
+          <div className="demo-timestamp"><small>FECHA Y HORA DE VISUALIZACIÓN</small><strong>{new Date(ahora).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})}</strong></div>
+          <div className="demo-real-card">
+            <button type="button" className="demo-real-button" onClick={() => abrir("pdf")}>Descargar / compartir PDF</button>
+            <p>Podés descargar el mismo PDF las veces que necesites. Cuando se registra su verificación, se habilita la opción de solicitar otro.</p>
+          </div>
+          <div className="demo-disclaimer">RENACLI es un sistema privado de evaluación, acreditación y registro. Esta demostración no constituye una matrícula ni sustituye habilitaciones, licencias o registros exigidos por autoridades competentes.</div>
+          <div className="demo-rating">
+            <button type="button" className="demo-real-button" onClick={() => abrir("valoracion")}>Solicitar valoración</button>
+            <p className="demo-action-note">Generá un QR independiente para el trabajo realizado.</p>
+          </div>
+          <div className="demo-cert">
+            <strong>Certificado de acreditación</strong>
+            <p>Formato A4 vertical sin fotografía, con QR y código propio. Requiere autorización de RENACLI.</p>
+            <p className="demo-warning"><strong>Importante: descarga única.</strong> Cada certificado autorizado podrá descargarse una sola vez. Si necesitás otro, deberás realizar una nueva solicitud.</p>
+            <button type="button" className="demo-real-button" disabled={certificadoSolicitado} onClick={() => {if (typeof fin === "number" && Date.now() < fin) {setCertificadoSolicitado(true);abrir("certificado")}}}>{certificadoSolicitado ? "Solicitud pendiente de autorización" : "Solicitar certificado"}</button>
+            {certificadoSolicitado && <p role="status">Solicitud simulada. No se envió ningún trámite a Administración.</p>}
+          </div>
+          {seccion && <div className="demo-dialog-overlay" onClick={() => setSeccion(null)}>
+            <div className="demo-dialog" role="dialog" aria-modal="true" aria-label={seccion === "pdf" ? "Vista previa de credencial PDF" : seccion === "valoracion" ? "QR para valorar el trabajo" : "Solicitud de certificado"} onClick={e => e.stopPropagation()}>
+              {seccion === "pdf" && <>
+                <h2>Credencial PDF</h2><p>Vista previa de la credencial de ejemplo.</p>
+                <div className="demo-pdf-sample"><div className="demo-alert">DEMO · SIN VALIDEZ OFICIAL</div>
+                  {!fotoError && <img className="demo-pdf-photo" src={FOTO_VIRTUAL} alt={"Foto del técnico virtual " + NOMBRE_VIRTUAL}/>}
+                  <strong>{NOMBRE_VIRTUAL}</strong><div className="demo-number" style={{fontSize:20}}>{MATRICULA_VIRTUAL}</div>
+                  <p>Climatización y refrigeración</p>{qr && <img className="demo-qr-img" src={qr} alt="QR ficticio de demostración"/>}
+                </div><p>La descarga y el uso compartido oficiales están disponibles únicamente para matrículas reales. Esta vista no genera un documento válido.</p>
+              </>}
+              {seccion === "valoracion" && <>
+                <h2>Valorar este trabajo</h2>
+                <p>Mostrale este QR al cliente. En la aplicación real, podrá valorar el trabajo sin instalar nada.</p>
+                {qrValoracion ? <img className="demo-qr-img" src={qrValoracion} alt="QR simulado para valorar un trabajo"/> : <p>Preparando QR de ejemplo…</p>}
+                <div className="demo-alert">QR DE DEMOSTRACIÓN · SIN VALIDEZ</div>
+                <p>En la credencial real, la solicitud de valoración es válida durante 24 horas y se usa una sola vez.</p>
+              </>}
+              {seccion === "certificado" && <>
+                <h2>Solicitud de certificado</h2><p><strong>Solicitud pendiente de autorización</strong></p><div className="demo-alert">SIMULACIÓN COMPLETADA</div><p>No se envió una solicitud real. La descarga oficial se habilita cuando Administración autoriza el certificado.</p>
+              </>}
+              <button className="demo-link demo-outlined" type="button" onClick={() => setSeccion(null)}>Cerrar</button>
+            </div>
+          </div>}
           <footer className="demo-foot"><p className="demo-note">Datos ficticios. Esta demostración no constituye una matrícula, acreditación ni habilitación.</p><p><a href={CONTACTO}>Quiero obtener mi matrícula RENACLI</a></p></footer>
         </div>
       </>}
