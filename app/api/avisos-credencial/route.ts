@@ -70,7 +70,14 @@ export async function GET(request:Request){
    const vistos=new Set((leidos||[]).map(m=>m.mensaje_id))
    mensajes=disponibles.filter(m=>!m.mostrar_una_vez||(!error&&!vistos.has(m.id)))
   }
-  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes})
+  // Test privado, sin órdenes de cobro ni acceso a datos bancarios.
+  let pruebaPago:{importe:number}|null=null
+  if(id===3&&m.numero_matricula==="RNC-447052"&&m.estado==="vigente"&&!pago.data.pendiente&&!pago.data.bloqueado&&individuales.data?.some(aviso=>aviso.titulo==="PRUEBA INTERNA · SIMULAR PAGO EXISTENTE")){
+   const tarifa=await db.from("renacli_valores_vigentes").select("importe").eq("codigo","renovacion").maybeSingle()
+   const importe=Number(tarifa.data?.importe)
+   if(!tarifa.error&&Number.isFinite(importe)&&importe>0)pruebaPago={importe}
+  }
+  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago})
  }catch{return json({ok:false},503)}
 }
 
