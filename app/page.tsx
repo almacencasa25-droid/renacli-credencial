@@ -16,6 +16,9 @@ import QRCode from "qrcode"
 
 type MensajePrivado = {id:string;titulo:string;mensaje:string;creado_en:string;mostrar_una_vez?:boolean}
 const SALUDOS_ANO_NUEVO_2027_IDS = new Set(["4e5ee554-d248-42d3-bb3e-ea4279b258ec", "6f69a4b4-cfb7-4a4d-9747-e7bd2ecc1ca5", "682489e0-582d-4c17-bb52-08eb5b17ee88"])
+const TITULO_BIENVENIDA_2027 = "¡Te damos la bienvenida a RENACLI!"
+function esBienvenida2027(m:MensajePrivado){return m.id.startsWith("20270101-")&&m.titulo===TITULO_BIENVENIDA_2027&&m.mostrar_una_vez===true}
+function esSaludo2027(m:MensajePrivado){return SALUDOS_ANO_NUEVO_2027_IDS.has(m.id)||esBienvenida2027(m)}
 function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];dispositivoId:string}){
  const [ocultos,setOcultos]=useState<string[]>([])
  const [ocupado,setOcupado]=useState<string|null>(null)
@@ -24,8 +27,8 @@ function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];di
  const [pospuesto,setPospuesto]=useState(false)
  const dialogo=useRef<HTMLDialogElement>(null)
  const visibles=mensajes.filter(m=>!ocultos.includes(m.id))
- const saludo=visibles.find(m=>SALUDOS_ANO_NUEVO_2027_IDS.has(m.id)&&m.mostrar_una_vez)
- const normales=visibles.filter(m=>!SALUDOS_ANO_NUEVO_2027_IDS.has(m.id))
+ const saludo=visibles.find(esBienvenida2027)||visibles.find(m=>SALUDOS_ANO_NUEVO_2027_IDS.has(m.id)&&m.mostrar_una_vez)
+ const normales=visibles.filter(m=>!esSaludo2027(m))
  const saludoId=saludo?.id
  useEffect(()=>{
   const d=dialogo.current
@@ -40,7 +43,7 @@ function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];di
    const r=await fetch("/api/avisos-credencial",{method:"POST",headers:{"Content-Type":"application/json","x-renacli-device-id":dispositivoId},body:JSON.stringify({accion:"leer_aviso",mensaje_id:id}),cache:"no-store"})
    const d=await r.json()
    if(!r.ok||!d.ok)throw Error()
-   if(SALUDOS_ANO_NUEVO_2027_IDS.has(id)&&dialogo.current?.open)dialogo.current.close()
+   if(id===saludoId&&dialogo.current?.open)dialogo.current.close()
    setOcultos(v=>[...v,id])
   }catch{setErrorId(id);setError("No se pudo confirmar la lectura. Volvé a intentar.")}
   finally{setOcupado(null)}
@@ -49,7 +52,7 @@ function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];di
  {saludo&&!pospuesto&&<dialog ref={dialogo} aria-labelledby="renacli-ano-nuevo-titulo" onCancel={e=>{e.preventDefault();if(!ocupado){dialogo.current?.close();setPospuesto(true)}}} style={{position:"fixed",inset:0,margin:"auto",width:"min(92vw,440px)",maxHeight:"88dvh",boxSizing:"border-box",padding:10,border:0,borderRadius:20,background:"white",color:"#172033",boxShadow:"0 25px 80px #0f172a80",overflow:"auto"}}>
   <header style={{padding:"8px 12px 14px",textAlign:"center"}}>
    <h2 id="renacli-ano-nuevo-titulo" style={{fontSize:"clamp(23px,6vw,30px)",lineHeight:1.15,color:"#092b52",margin:"0 0 6px",fontWeight:800}}>{saludo.titulo}</h2>
-   <p style={{fontSize:15,lineHeight:1.35,color:"#38516b",margin:0,fontWeight:600}}>Que el 2027 nos encuentre creciendo juntos.</p>
+   <p style={{fontSize:15,lineHeight:1.35,color:"#38516b",margin:0,fontWeight:600}}>{esBienvenida2027(saludo)?"¡Un nuevo año, un nuevo camino profesional!":"Que el 2027 nos encuentre creciendo juntos."}</p>
   </header>
   <img src="/ano-nuevo-2027.webp" alt="2027: saludo de Año Nuevo a los profesionales de climatización y refrigeración" width={1050} height={700} style={{display:"block",width:"100%",height:"auto",maxHeight:"35dvh",objectFit:"contain",background:"#081c36",borderRadius:12}}/>
   <div style={{padding:"18px 14px 12px",textAlign:"center"}}>
@@ -59,7 +62,7 @@ function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];di
   </div>
  </dialog>}
  <style>{'dialog[aria-labelledby="renacli-ano-nuevo-titulo"]::backdrop{background:rgba(15,23,42,.65)}'}</style>
- {normales.length>0&&<section aria-label="Mensajes de RENACLI" style={{margin:"16px 0",textAlign:"left"}}><h2 style={{fontSize:17,color:"#173b65"}}>Mensajes de RENACLI</h2>{normales.map(m=><article key={m.id} style={{border:"1px solid #d4a017",background:"#fff8e1",color:"#513600",padding:14,borderRadius:10,marginBottom:8}}><strong>{m.titulo}</strong><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.mensaje}</p><small>{new Date(m.creado_en).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</small>{m.mostrar_una_vez&&<div style={{marginTop:12}}><button type="button" onClick={()=>entendido(m.id)} disabled={!!ocupado} style={{width:"100%",border:0,borderRadius:8,padding:12,background:"#173b65",color:"white",fontWeight:700}}>{ocupado===m.id?"Confirmando…":"Entendido"}</button><p style={{fontSize:11,textAlign:"center",marginBottom:0}}>Al confirmar, este aviso no volverá a aparecer.</p></div>}</article>)}{error&&(!errorId||!SALUDOS_ANO_NUEVO_2027_IDS.has(errorId))&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{error}</p>}</section>}
+ {normales.length>0&&<section aria-label="Mensajes de RENACLI" style={{margin:"16px 0",textAlign:"left"}}><h2 style={{fontSize:17,color:"#173b65"}}>Mensajes de RENACLI</h2>{normales.map(m=><article key={m.id} style={{border:"1px solid #d4a017",background:"#fff8e1",color:"#513600",padding:14,borderRadius:10,marginBottom:8}}><strong>{m.titulo}</strong><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{m.mensaje}</p><small>{new Date(m.creado_en).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</small>{m.mostrar_una_vez&&<div style={{marginTop:12}}><button type="button" onClick={()=>entendido(m.id)} disabled={!!ocupado} style={{width:"100%",border:0,borderRadius:8,padding:12,background:"#173b65",color:"white",fontWeight:700}}>{ocupado===m.id?"Confirmando…":"Entendido"}</button><p style={{fontSize:11,textAlign:"center",marginBottom:0}}>Al confirmar, este aviso no volverá a aparecer.</p></div>}</article>)}{error&&errorId!==saludoId&&<p role="alert" style={{color:"#991b1b",fontSize:12}}>{error}</p>}</section>}
  </>
 }
 

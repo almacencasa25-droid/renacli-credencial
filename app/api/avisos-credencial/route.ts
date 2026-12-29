@@ -29,7 +29,7 @@ export async function GET(request:Request){
     if(cred?.habilitada===false&&cred.dispositivo_id===null&&cerrado?.numero_matricula){const {data:impago,error:ei}=await db.from("renacli_ordenes_pago").select("id").eq("matriculado_id",id).eq("matricula_snapshot",cerrado.numero_matricula).not("desvinculado_impago_en","is",null).limit(1);if(ei)return json({ok:false},503);if(impago?.length)return json({ok:false,pagoVencido:true},401)}
    return json({ok:false},401)
   }
-  const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,fecha_vencimiento,acepta_reglamento,acepta_privacidad,autoriza_publicacion,fecha_aceptacion_terminos,version_reglamento,version_privacidad").eq("id",id).maybeSingle()
+  const {data:m,error:em}=await db.from("matriculados").select("numero_matricula,fecha_vencimiento,acepta_reglamento,acepta_privacidad,autoriza_publicacion,fecha_aceptacion_terminos,version_reglamento,version_privacidad,created_at,fecha_emision,registro_confirmado_en,registro_provisorio,registro_cancelado_en,estado").eq("id",id).maybeSingle()
   if(em||!m)return json({ok:false},503)
   const pago=await db.rpc("renacli_estado_pago_acceso",{p_id:id});if(pago.error||typeof pago.data?.pendiente!=="boolean")return json({ok:false},503)
   const aceptado=m.acepta_reglamento===true&&m.acepta_privacidad===true&&!!m.fecha_aceptacion_terminos&&m.version_reglamento==="1.1"&&m.version_privacidad==="1.0"
@@ -55,7 +55,13 @@ export async function GET(request:Request){
    db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en,mostrar_una_vez").eq("alcance","individual").eq("matriculado_id",id).eq("matricula",m.numero_matricula).eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20),
    db.from("renacli_mensajes_privados").select("id,titulo,mensaje,creado_en,mostrar_una_vez").eq("alcance","todos").eq("activo",true).or("vence_en.is.null,vence_en.gt."+ahora).order("creado_en",{ascending:false}).limit(20)
   ])
-  const disponibles=individuales.error||generales.error?[]:[...(individuales.data||[]),...(generales.data||[])].sort((a,b)=>b.creado_en.localeCompare(a.creado_en))
+  // Las altas de principios de enero reciben la bienvenida individual, no dos saludos de Año Nuevo.
+  const inicioAlta2027=Date.parse("2027-01-01T03:00:00Z"), finAlta2027=Date.parse("2027-01-16T03:00:00Z")
+  const fechaAlta=Date.parse(m.registro_confirmado_en||m.created_at||"")
+  const altaNueva2027=m.estado==="vigente"&&!m.registro_cancelado_en&&fechaAlta>=inicioAlta2027&&fechaAlta<finAlta2027&&
+    (!!m.registro_confirmado_en||m.registro_provisorio===true||(!!m.fecha_emision&&m.fecha_emision>="2027-01-01"&&m.fecha_emision<"2027-01-16"))
+  const generalesVisibles=(generales.data||[]).filter(aviso=>!altaNueva2027||aviso.id!=="682489e0-582d-4c17-bb52-08eb5b17ee88")
+  const disponibles=individuales.error||generales.error?[]:[...(individuales.data||[]),...generalesVisibles].sort((a,b)=>b.creado_en.localeCompare(a.creado_en))
   const unicos=disponibles.filter(m=>m.mostrar_una_vez).map(m=>m.id)
   let mensajes=disponibles
   if(unicos.length){
