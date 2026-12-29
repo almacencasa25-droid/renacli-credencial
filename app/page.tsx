@@ -15,7 +15,7 @@ import {
 import QRCode from "qrcode"
 
 type MensajePrivado = {id:string;titulo:string;mensaje:string;creado_en:string;mostrar_una_vez?:boolean}
-const SALUDOS_ANO_NUEVO_2027_IDS = new Set(["4e5ee554-d248-42d3-bb3e-ea4279b258ec", "6f69a4b4-cfb7-4a4d-9747-e7bd2ecc1ca5"])
+const SALUDOS_ANO_NUEVO_2027_IDS = new Set(["4e5ee554-d248-42d3-bb3e-ea4279b258ec", "6f69a4b4-cfb7-4a4d-9747-e7bd2ecc1ca5", "682489e0-582d-4c17-bb52-08eb5b17ee88"])
 function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];dispositivoId:string}){
  const [ocultos,setOcultos]=useState<string[]>([])
  const [ocupado,setOcupado]=useState<string|null>(null)
@@ -47,10 +47,13 @@ function MensajesPrivados({mensajes,dispositivoId}:{mensajes:MensajePrivado[];di
  }
  return <>
  {saludo&&!pospuesto&&<dialog ref={dialogo} aria-labelledby="renacli-ano-nuevo-titulo" onCancel={e=>{e.preventDefault();if(!ocupado){dialogo.current?.close();setPospuesto(true)}}} style={{position:"fixed",inset:0,margin:"auto",width:"min(92vw,440px)",maxHeight:"88dvh",boxSizing:"border-box",padding:10,border:0,borderRadius:20,background:"white",color:"#172033",boxShadow:"0 25px 80px #0f172a80",overflow:"auto"}}>
+  <header style={{padding:"8px 12px 14px",textAlign:"center"}}>
+   <h2 id="renacli-ano-nuevo-titulo" style={{fontSize:"clamp(23px,6vw,30px)",lineHeight:1.15,color:"#092b52",margin:"0 0 6px",fontWeight:800}}>{saludo.titulo}</h2>
+   <p style={{fontSize:15,lineHeight:1.35,color:"#38516b",margin:0,fontWeight:600}}>Que el 2027 nos encuentre creciendo juntos.</p>
+  </header>
   <img src="/ano-nuevo-2027.webp" alt="2027: saludo de Año Nuevo a los profesionales de climatización y refrigeración" width={1050} height={700} style={{display:"block",width:"100%",height:"auto",maxHeight:"35dvh",objectFit:"contain",background:"#081c36",borderRadius:12}}/>
   <div style={{padding:"18px 14px 12px",textAlign:"center"}}>
-   <h2 id="renacli-ano-nuevo-titulo" style={{fontSize:"clamp(23px,6vw,31px)",lineHeight:1.15,color:"#092b52",margin:"0 0 16px",fontWeight:800}}>{saludo.titulo}</h2>
-   <p style={{fontSize:16,lineHeight:1.5,color:"#334155",whiteSpace:"pre-line",margin:"0 0 20px",overflowWrap:"anywhere"}}>{saludo.mensaje}</p>
+   <p style={{fontSize:15,lineHeight:1.45,color:"#334155",whiteSpace:"pre-line",margin:"0 0 16px",overflowWrap:"anywhere"}}>{saludo.mensaje}</p>
    <button type="button" onClick={()=>entendido(saludo.id)} disabled={!!ocupado} style={{width:"100%",padding:"14px 12px",border:0,borderRadius:12,background:"#075fbc",color:"white",fontSize:18,fontWeight:800,cursor:ocupado?"wait":"pointer"}}>{ocupado===saludo.id?"Confirmando…":"¡Muchas gracias!"}</button>
    {errorId===saludo.id&&<><p role="alert" style={{color:"#991b1b",fontSize:13}}>{error}</p><button type="button" onClick={()=>{dialogo.current?.close();setPospuesto(true)}} style={{background:"none",border:0,textDecoration:"underline",color:"#475569",padding:10,cursor:"pointer"}}>Cerrar por ahora</button></>}
   </div>
