@@ -6,7 +6,6 @@ export const metadata: Metadata = {
   description:
     "Credencial digital para técnicos matriculados en RENACLI",
   applicationName: "RENACLI Credencial",
-  manifest: "/manifest.webmanifest",
 
   icons: {
     icon: [
@@ -51,6 +50,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es">
+      <head><link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" /></head>
       <body>{children}</body>
     </html>
   )
