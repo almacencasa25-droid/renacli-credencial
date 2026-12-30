@@ -64,7 +64,20 @@ export async function GET(request:Request){
    const vistos=new Set((leidos||[]).map(m=>m.mensaje_id))
    mensajes=disponibles.filter(m=>!m.mostrar_una_vez||(!error&&!vistos.has(m.id)))
   }
-  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago:null,laboratorioPago:null})
+  // Lee el contacto institucional vigente solo cuando se aproxima el vencimiento.
+  let whatsappRenovacion:string|null=null
+  const diasHastaVencimiento=(Date.parse(String(m.fecha_vencimiento||"").slice(0,10)+"T00:00:00Z")-Date.now())/86400000
+  if(m.estado==="vigente"&&diasHastaVencimiento>=-2&&diasHastaVencimiento<=22){
+   const contacto=await db.from("configuracion_publica").select("whatsapp").eq("id",1).maybeSingle()
+   if(!contacto.error&&contacto.data?.whatsapp){
+    let n=String(contacto.data.whatsapp).replace(/\D/g,"")
+    if(n.startsWith("00"))n=n.slice(2)
+    if(n.startsWith("0"))n=n.slice(1)
+    if(n.length===10)n="549"+n
+    if(/^[1-9][0-9]{7,14}$/.test(n))whatsappRenovacion=n
+   }
+  }
+  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,whatsappRenovacion,pruebaPago:null,laboratorioPago:null})
  }catch{return json({ok:false},503)}
 }
 

@@ -589,7 +589,7 @@ export default function HomePage() {
   const [tramiteCerrado,setTramiteCerrado]=useState(false)
   const [tecnico, setTecnico] =
     useState<Tecnico | null>(null)
-  const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;provisorio?:boolean;vista_disponible?:boolean;vence_beneficio?:string|null;enlaces:SolicitudPendiente[];mensajes:MensajePrivado[];consultado:number}|null>(null)
+  const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;provisorio?:boolean;vista_disponible?:boolean;vence_beneficio?:string|null;enlaces:SolicitudPendiente[];mensajes:MensajePrivado[];whatsappRenovacion:string|null;consultado:number}|null>(null)
   const [simulacionAlta,setSimulacionAlta]=useState(false)
   const [vistaHasta,setVistaHasta]=useState<{id:number;fin:number}|null>(null)
   const [vistaOcupada,setVistaOcupada]=useState(false)
@@ -608,7 +608,7 @@ export default function HomePage() {
   }
   const [errorPago,setErrorPago]=useState(false)
   const [reintentoPago,setReintentoPago]=useState(0)
-  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(r.ok&&d.ok&&d.tramiteCerrado===true){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setTramiteCerrado(true)}return}if(r.status===401){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setMensaje(d.pagoVencido?"Plazo de pago vencido. Tu teléfono fue desvinculado. Si ya abonaste, enviá el comprobante a RENACLI.":"La vinculación ya no está activa. Consultá con RENACLI.");setTipoMensaje("error")}return}if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){if((tecnico?.bloqueoEconomico||tecnico?.registroProvisorio)&&d.pago.bloqueado===false){window.location.reload();return}setPago({id,...d.pago,enlaces:d.pendientes,mensajes:Array.isArray(d.mensajes)?d.mensajes:[],consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,tecnico?.bloqueoEconomico,tecnico?.registroProvisorio,dispositivoId,reintentoPago])
+  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(r.ok&&d.ok&&d.tramiteCerrado===true){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setTramiteCerrado(true)}return}if(r.status===401){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setMensaje(d.pagoVencido?"Plazo de pago vencido. Tu teléfono fue desvinculado. Si ya abonaste, enviá el comprobante a RENACLI.":"La vinculación ya no está activa. Consultá con RENACLI.");setTipoMensaje("error")}return}if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){if((tecnico?.bloqueoEconomico||tecnico?.registroProvisorio)&&d.pago.bloqueado===false){window.location.reload();return}setPago({id,...d.pago,enlaces:d.pendientes,mensajes:Array.isArray(d.mensajes)?d.mensajes:[],whatsappRenovacion:typeof d.whatsappRenovacion==="string"&&/^[1-9][0-9]{7,14}$/.test(d.whatsappRenovacion)?d.whatsappRenovacion:null,consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,tecnico?.bloqueoEconomico,tecnico?.registroProvisorio,dispositivoId,reintentoPago])
   const pagoActual=pago?.id===tecnico?.id?pago:null
   const pagoPendiente=pagoActual?.pendiente===true
   const pagoBloqueado=!!(pagoActual&&(pagoActual.bloqueado||(pagoActual.pendiente&&pagoActual.limite&&Date.now()>=Date.parse(pagoActual.limite))))
@@ -1710,22 +1710,19 @@ export default function HomePage() {
             <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}>
 
             {avisoVencimiento ? (
-              <div
-                style={{
-                  marginTop: "16px",
-                  padding: "14px 16px",
-                  borderRadius: "14px",
-                  background: "#fff7ed",
-                  border: "1px solid #fdba74",
-                  color: "#9a3412",
-                  textAlign: "center",
-                  fontSize: "14px",
-                  fontWeight: "bold",
-                  lineHeight: 1.45,
-                }}
-              >
-                ⚠ {avisoVencimiento}
-              </div>
+              <section aria-label="Renovación de matrícula" style={{marginTop:16,border:"1px solid #e5b349",borderRadius:16,background:"#fffaf0",overflow:"hidden",boxShadow:"0 5px 16px rgba(15,42,70,0.09)",textAlign:"left"}}>
+                <img src="/renovacion-renacli.webp" alt="Credencial profesional, calendario de renovación y herramientas de refrigeración" width={900} height={600} style={{display:"block",width:"100%",height:"auto",aspectRatio:"2.1 / 1",maxHeight:180,objectFit:"cover",objectPosition:"50% 56%",background:"#dbe6ee"}}/>
+                <div style={{padding:"14px 16px 17px"}}>
+                  <p style={{fontSize:12,fontWeight:800,letterSpacing:0.8,color:"#9a3412",textTransform:"uppercase",margin:"0 0 5px"}}>Renovación de matrícula</p>
+                  <h2 style={{fontSize:20,lineHeight:1.2,fontWeight:800,color:"#173b65",margin:"0 0 8px"}}>{avisoVencimiento.replace("Atención: tu matrícula","Tu matrícula").replace(/\.$/,"")}</h2>
+                  <p style={{color:"#92400e",background:"#ffedd5",borderRadius:8,fontSize:13,fontWeight:700,padding:"7px 10px",display:"inline-block",margin:"0 0 9px"}}>Vencimiento: {formatearFecha(tecnico.fechaVencimiento)}</p>
+                  <p style={{fontSize:14,color:"#334155",lineHeight:1.5,margin:"0 0 14px"}}>Mantené vigente tu acreditación profesional. Comunicate con Administración para gestionar la renovación de tu matrícula.</p>
+                  <a href={pagoActual?.whatsappRenovacion?"https://wa.me/"+pagoActual.whatsappRenovacion+"?text="+encodeURIComponent("Hola, me comunico desde mi credencial RENACLI. Quisiera gestionar la renovación de mi matrícula "+tecnico.matricula+". Muchas gracias."):"https://www.renacli.com.ar/#contacto"} target="_blank" rel="noopener noreferrer" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:9,boxSizing:"border-box",width:"100%",minHeight:48,padding:"12px 10px",borderRadius:10,background:"#15803d",color:"white",fontSize:15,fontWeight:800,textAlign:"center",textDecoration:"none"}}>
+                    {pagoActual?.whatsappRenovacion&&<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}><path d="M20.5 11.8a8.5 8.5 0 0 1-12.8 7.4L3 20.5l1.3-4.7a8.5 8.5 0 1 1 16.2-4Z"/><path d="M9 8c-.3-.5-.6-.5-.9-.5-.4 0-1 .5-1 1.4 0 2 3.2 5.7 5.7 6.5.9.3 1.9.1 2.2-.5l.5-1c.1-.2 0-.4-.3-.5l-1.7-.9c-.2-.1-.4 0-.6.2l-.5.7c-1.6-.7-2.6-1.6-3.3-3.1l.6-.6c.2-.2.2-.4.1-.6Z"/></svg>}
+                    {pagoActual?.whatsappRenovacion?"Solicitar renovación por WhatsApp":"Contactar a RENACLI para renovar"}
+                  </a>
+                </div>
+              </section>
             ) : null}
 
             <div
