@@ -94,7 +94,8 @@ export async function GET(request:Request){
     }
    }
   }
-  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago,pruebaReal})
+  const mensajesVisibles=mensajes.filter(aviso=>aviso.titulo!==TITULO_PRUEBA_REAL&&aviso.titulo!==TITULO_PRUEBA_INFORMADA)
+  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes:mensajesVisibles,pruebaPago,pruebaReal})
  }catch{return json({ok:false},503)}
 }
 
@@ -136,7 +137,7 @@ export async function POST(request:Request){
    if(!data?.length){
     const anterior=await db.from("renacli_mensajes_privados").select("id").eq("id",avisoId).eq("alcance","individual").eq("matriculado_id",id).eq("matricula","RNC-447052").eq("titulo",TITULO_PRUEBA_INFORMADA).maybeSingle()
     if(!anterior.error&&anterior.data)return json({ok:true,informada:true})
-    return json({ok:false,mensaje:"La prueba venció. No vuelvas a transferir."},409)
+    return json({ok:false,mensaje:"La solicitud venció. No vuelvas a transferir."},409)
    }
    return json({ok:true,informada:true})
   }
