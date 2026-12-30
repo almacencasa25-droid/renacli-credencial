@@ -35,18 +35,12 @@ export async function GET(request:Request){
   const aceptado=m.acepta_reglamento===true&&m.acepta_privacidad===true&&!!m.fecha_aceptacion_terminos&&m.version_reglamento==="1.1"&&m.version_privacidad==="1.0"
   let pendientes:{importe:number;enlace:string|null;transferenciaInformada:boolean;avisoId:string|null;vence:string|null;desvinculacionVence:string|null;arancel:number|null;descuento:number;vencida:boolean;enlaceComprobante:string|null}[]=[]
   if(m.fecha_vencimiento&&m.numero_matricula){
-   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,enlace,canal_pago,transferencia_aviso_en,transferencia_token,solicitud_vence_en,desvinculacion_vence_en,arancel_snapshot,descuento_snapshot").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente").eq("tipo","regularizacion")
+   const {data,error}=await db.from("renacli_ordenes_pago").select("id,importe,canal_pago,transferencia_aviso_en,solicitud_vence_en,desvinculacion_vence_en,arancel_snapshot,descuento_snapshot").eq("matriculado_id",id).eq("matricula_snapshot",m.numero_matricula).eq("vencimiento_snapshot",m.fecha_vencimiento).eq("estado","pendiente").eq("tipo","regularizacion")
    if(error)return json({ok:false},503)
    pendientes=(data||[]).map(o=>{
-    let enlace:string|null=null
-    try{const u=new URL(o.enlace||"");if(u.protocol==="https:"&&["www.mercadopago.com.ar","www.mercadopago.com"].includes(u.hostname)&&!u.username&&!u.password)enlace=u.href}catch{}
     const transferenciaInformada=o.canal_pago==="transferencia"&&!!o.transferencia_aviso_en
-    if(o.canal_pago==="transferencia"){
-      enlace=!transferenciaInformada&&typeof o.transferencia_token==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.transferencia_token)?"https://www.renacli.com.ar/pagar-transferencia/"+o.transferencia_token:null
-    }
     const vencida=!!o.solicitud_vence_en&&Date.parse(o.solicitud_vence_en)<=Date.now()
-    const enlaceComprobante=o.canal_pago==="transferencia"?enlace:null
-    return {importe:Number(o.importe),enlace:vencida?null:enlace,vence:o.solicitud_vence_en||null,desvinculacionVence:o.desvinculacion_vence_en||null,arancel:o.arancel_snapshot==null?null:Number(o.arancel_snapshot),descuento:Number(o.descuento_snapshot||0),vencida,enlaceComprobante,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
+    return {importe:Number(o.importe),enlace:null,vence:o.solicitud_vence_en||null,desvinculacionVence:o.desvinculacion_vence_en||null,arancel:o.arancel_snapshot==null?null:Number(o.arancel_snapshot),descuento:Number(o.descuento_snapshot||0),vencida,enlaceComprobante:null,transferenciaInformada,avisoId:transferenciaInformada?String(o.id)+":"+String(o.transferencia_aviso_en):null}
    })
   }
   // Private notices are resolved only from the authenticated device identity.
@@ -70,31 +64,7 @@ export async function GET(request:Request){
    const vistos=new Set((leidos||[]).map(m=>m.mensaje_id))
    mensajes=disponibles.filter(m=>!m.mostrar_una_vez||(!error&&!vistos.has(m.id)))
   }
-  // Test privado, sin órdenes de cobro ni acceso a datos bancarios.
-  let pruebaPago:{importe:number}|null=null
-  if(id===3&&m.numero_matricula==="RNC-447052"&&m.estado==="vigente"&&!pago.data.pendiente&&!pago.data.bloqueado&&individuales.data?.some(aviso=>aviso.titulo==="PRUEBA INTERNA · SIMULAR PAGO EXISTENTE")){
-   const tarifa=await db.from("renacli_valores_vigentes").select("importe").eq("codigo","renovacion").maybeSingle()
-   const importe=Number(tarifa.data?.importe)
-   if(!tarifa.error&&Number.isFinite(importe)&&importe>0)pruebaPago={importe}
-  }
-  // Centro privado de pagos: exclusivamente el titular vinculado, separado de la deuda real.
-  let laboratorioPago:{id:string;importe:number;estado:string;alias:string;titular:string;comprobante:string|null}|null=null
-  if(id===3&&m.numero_matricula==="RNC-447052"&&m.estado==="vigente"&&!pago.data.pendiente&&!pago.data.bloqueado){
-   const lab=await db.from("renacli_laboratorio_matriculados").select("matricula,titular_matricula").eq("titular_matricula",m.numero_matricula).maybeSingle()
-   if(!lab.error&&lab.data&&lab.data.titular_matricula===m.numero_matricula){
-    const solicitud=await db.from("renacli_laboratorio_pagos").select("id,importe,estado,comprobante").eq("matricula",lab.data.matricula).eq("transferencia_real",true).order("creado_en",{ascending:false}).limit(1).maybeSingle()
-    const o=solicitud.data
-    if(!solicitud.error&&o&&["pendiente","informada","acreditada"].includes(o.estado)&&Number(o.importe)===1){
-     if(o.estado!=="pendiente")laboratorioPago={id:o.id,importe:1,estado:o.estado,alias:"",titular:"",comprobante:o.comprobante}
-     else{
-      const cuenta=await db.from("renacli_transferencia_config").select("alias,titular").eq("id",1).maybeSingle()
-      const alias=String(cuenta.data?.alias||""),titular=String(cuenta.data?.titular||"")
-      if(!cuenta.error&&/^[A-Za-z0-9.-]{6,20}$/.test(alias)&&/claudio/i.test(titular)&&/soto/i.test(titular))laboratorioPago={id:o.id,importe:1,estado:o.estado,alias,titular,comprobante:null}
-     }
-    }
-   }
-  }
-  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago,laboratorioPago})
+  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago:null,laboratorioPago:null})
  }catch{return json({ok:false},503)}
 }
 
@@ -112,33 +82,8 @@ export async function POST(request:Request){
   const expected=createHmac("sha256",secret).update(id+":"+device).digest()
   if(!timingSafeEqual(Buffer.from(signature,"hex"),expected))return json({ok:false},401)
   const b=await request.json()
-  if(!b||!["vista_provisoria","leer_aviso","publicacion","informar_pago_laboratorio"].includes(b.accion))return json({ok:false},400)
+  if(!b||!["vista_provisoria","leer_aviso","publicacion"].includes(b.accion))return json({ok:false},400)
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
-  if(b.accion==="informar_pago_laboratorio"){
-   if(process.env.VERCEL_ENV!=="production"||id!==3)return json({ok:false},403)
-   const solicitudId=typeof b.solicitud_id==="string"?b.solicitud_id:""
-   const referencia=typeof b.referencia==="string"?b.referencia.trim():""
-   const medio=typeof b.medio==="string"?b.medio:""
-   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(solicitudId)||!["mp_transferencia","otra_transferencia"].includes(medio)||!/^[A-Za-z0-9_-]{4,100}$/.test(referencia)||b.confirmar!==true)return json({ok:false,mensaje:"Revisá la referencia y confirmá la transferencia."},400)
-   const [cred,mat,pago,lab]=await Promise.all([
-    db.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",id).maybeSingle(),
-    db.from("matriculados").select("numero_matricula,estado").eq("id",id).maybeSingle(),
-    db.rpc("renacli_estado_pago_acceso",{p_id:id}),
-    db.from("renacli_laboratorio_matriculados").select("matricula,titular_matricula").eq("titular_matricula","RNC-447052").maybeSingle()
-   ])
-   if(cred.error||mat.error||pago.error||lab.error)return json({ok:false},503)
-   if(!cred.data?.habilitada||cred.data.dispositivo_id!==device||mat.data?.numero_matricula!=="RNC-447052"||mat.data.estado!=="vigente"||pago.data?.pendiente!==false||pago.data?.bloqueado!==false||lab.data?.titular_matricula!=="RNC-447052")return json({ok:false},403)
-   const ahora=new Date().toISOString()
-   const {data,error}=await db.from("renacli_laboratorio_pagos").update({estado:"informada",medio,referencia,detalle:"Aviso de transferencia real de $1. Pendiente de verificar el ingreso en cuenta. No afecta la matrícula ni la contabilidad real.",informado_en:ahora,actualizado_en:ahora})
-    .eq("id",solicitudId).eq("matricula",lab.data.matricula).eq("transferencia_real",true).eq("importe",1).eq("estado","pendiente").select("id")
-   if(error)return json({ok:false,mensaje:"No se pudo registrar el aviso. Reintentá sin volver a transferir."},503)
-   if(!data?.length){
-    const anterior=await db.from("renacli_laboratorio_pagos").select("id,estado").eq("id",solicitudId).eq("matricula",lab.data.matricula).eq("transferencia_real",true).in("estado",["informada","acreditada"]).maybeSingle()
-    if(!anterior.error&&anterior.data)return json({ok:true,estado:anterior.data.estado})
-    return json({ok:false,mensaje:"Solicitud no disponible. No vuelvas a transferir."},409)
-   }
-   return json({ok:true,estado:"informada"})
-  }
   if(b.accion==="publicacion"){
    if(process.env.VERCEL_ENV==="preview")return json({ok:false,mensaje:"Los cambios no están disponibles en vista previa."},403)
    if(typeof b.autoriza!=="boolean"||b.confirmar!==true)return json({ok:false,mensaje:"Confirmá expresamente tu decisión."},400)

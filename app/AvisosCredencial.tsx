@@ -6,19 +6,16 @@ type Datos={ok:boolean;pendientes:{importe:number;enlace:string|null;transferenc
 type Props={dispositivoId:string;matriculadoId:number;matricula:string;consentimientoGuardado:boolean;reglamento:string;privacidad:string;children?:ReactNode}
 const aviso={marginTop:14,padding:14,borderRadius:12,lineHeight:1.5,fontSize:14} as const
 const boton={display:"inline-block",padding:"10px 14px",borderRadius:9,border:0,background:"#075985",color:"white",fontWeight:700,textDecoration:"none",cursor:"pointer"} as const
-const dinero=new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"})
 const MES=30*24*60*60*1000
 export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,consentimientoGuardado,reglamento,privacidad,children}:Props){
  const [datos,setDatos]=useState<Datos|null>(null)
  const [fallo,setFallo]=useState(false)
  const [recordatorio,setRecordatorio]=useState(false)
- const [recordarComprobante,setRecordarComprobante]=useState(false)
  const [confirmarPublicacion,setConfirmarPublicacion]=useState(false)
  const [guardandoPublicacion,setGuardandoPublicacion]=useState(false)
  const [mensajePublicacion,setMensajePublicacion]=useState("")
  const guardandoRef=useRef(false)
  const revisionPublicacion=useRef(0)
- const enlaceComprobante="https://wa.me/5491165770839?text="+encodeURIComponent("Adjunto el comprobante de pago de mi matrícula RENACLI "+matricula+". Solicito la acreditación.")
  const clave="renacli-recordatorio-terminos-v1.1-1.0-"+matriculadoId+"-"+matricula
  useEffect(()=>{
   if(!dispositivoId)return
@@ -53,9 +50,6 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
   try{localStorage.setItem(clave,String(Date.now()))}catch{}
   setRecordatorio(false)
  }
- const pendientes=datos?.pendientes||[]
- const informadas=pendientes.filter(p=>p.transferenciaInformada===true)
- const porAbonar=pendientes.filter(p=>p.transferenciaInformada!==true)
  const faltaAceptacion=!consentimientoGuardado||datos?.aceptado===false
  const faltaPublicacion=datos?.autorizaPublicacion===false
  useEffect(()=>{setConfirmarPublicacion(false)},[datos?.autorizaPublicacion,matriculadoId])
@@ -83,16 +77,7 @@ export default function AvisosCredencial({dispositivoId,matriculadoId,matricula,
  </div>
  return <>
  <div aria-label="Avisos de RENACLI">
- {porAbonar.length>0&&<div role="status" style={{...aviso,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",textAlign:"center"}}>
- <strong style={{display:"block",fontSize:16}}>⚠ MATRÍCULA PENDIENTE DE PAGO</strong>
- <p>Recordá regularizar el pago de tu matrícula RENACLI. No se pueden descargar documentos hasta acreditar el pago. Consultá la fecha límite indicada en tu solicitud de pago. Para una nueva alta provisoria, el plazo máximo es de 3 horas; sin registro de pago, el teléfono será desvinculado.</p>
- {porAbonar.map((p,i)=><div key={i} style={{marginTop:10}}>{Number.isFinite(p.importe)&&p.importe>0&&<strong style={{display:"block",fontSize:19,marginBottom:8}}>{dinero.format(p.importe)}</strong>}{p.enlace&&!fallo&&<a href={p.enlace} target="_blank" rel="noopener noreferrer" onClick={()=>setRecordarComprobante(true)} style={{...boton,background:"#c2410c"}}>Abonar matrícula</a>}</div>)}
- {recordarComprobante&&<div role="alert" style={{...aviso,background:"white",border:"1px solid #ea580c"}}><strong>Importante: después de abonar</strong><p>Recordá compartir el comprobante de pago con RENACLI para que la acreditación sea efectiva, una vez verificado el ingreso.</p></div>}
- <a href={enlaceComprobante} target="_blank" rel="noopener noreferrer" style={{...boton,background:"#15803d",marginTop:10}}>Enviar comprobante por WhatsApp</a>
- <p style={{fontSize:12,marginBottom:0}}>Si ya abonaste, enviá tu comprobante a RENACLI por WhatsApp para que Administración pueda verificar y acreditar el pago. No vuelvas a pagar.</p>
- </div>}
- {informadas.length>0&&<div role="status" style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af",textAlign:"center"}}><strong>Transferencia informada</strong><p>Gracias. Administración está verificando tu pago. La descarga de documentos permanece deshabilitada hasta la acreditación. El aviso se registró para su verificación. No vuelvas a pagar. Si todavía no enviaste el comprobante, compartilo por WhatsApp.</p><a href={enlaceComprobante} target="_blank" rel="noopener noreferrer" style={{...boton,background:"#15803d"}}>Enviar comprobante por WhatsApp</a></div>}
- {fallo&&<p role="status" style={{...aviso,background:"#f1f5f9",color:"#475569"}}>No se pudo actualizar el estado del pago. Volvé a conectarte para verificarlo.</p>}
+ {fallo&&<p role="status" style={{...aviso,background:"#f1f5f9",color:"#475569"}}>No se pudieron actualizar los avisos. Volvé a conectarte para verificarlos.</p>}
  {faltaAceptacion?<div style={{...aviso,background:"#eff6ff",border:"1px solid #93c5fd",color:"#1e40af"}}>
  <strong>Importante: términos y condiciones</strong>
  <p>Para utilizar la credencial debés leer y aceptar el Reglamento General y la Política de Privacidad vigentes. Mientras no los aceptes, no podrás completar la activación ni acceder normalmente a la credencial. La verificación pública de tus datos depende de la autorización correspondiente.</p>
