@@ -117,6 +117,7 @@ function SimulacionPagoExistente({tecnico,prueba,salir}:{tecnico:Tecnico;prueba:
 
 type PruebaTransferenciaReal={id:string;importe:number;alias:string;titular:string;informada:boolean}
 function TransferenciaRealPrivada({prueba,dispositivoId,actualizar}:{prueba:PruebaTransferenciaReal;dispositivoId:string;actualizar:()=>void}){
+ const [abierta,setAbierta]=useState(false)
  const [referencia,setReferencia]=useState("")
  const [confirmar,setConfirmar]=useState(false)
  const [copiado,setCopiado]=useState("")
@@ -147,6 +148,12 @@ function TransferenciaRealPrivada({prueba,dispositivoId,actualizar}:{prueba:Prue
   }catch(e){setError(e instanceof Error?e.message:"No se pudo registrar. Reintentá sin volver a transferir.")}
   finally{setEnviando(false)}
  }
+ if(!informada&&!abierta)return <section aria-label="Matrícula pendiente de pago" style={{width:"100%",boxSizing:"border-box",marginTop:18,padding:16,borderRadius:12,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",textAlign:"center"}}>
+ <strong style={{display:"block",fontSize:16}}>⚠ MATRÍCULA PENDIENTE DE PAGO</strong>
+ <p style={{fontSize:14,lineHeight:1.45}}>Recordá regularizar el pago de tu matrícula RENACLI.</p>
+ <strong style={{display:"block",fontSize:24,marginBottom:8}}>{monto}</strong>
+ <button type="button" onClick={()=>setAbierta(true)} style={{...boton,background:"#c2410c"}}>Abonar matrícula</button>
+ </section>
  return <section aria-label="Solicitud de transferencia directa" style={{width:"100%",boxSizing:"border-box",marginTop:18,padding:16,borderRadius:14,background:"#fff",border:"1px solid #cbd5e1",color:"#172033",textAlign:"center"}}>
  <header style={{background:"#173b65",color:"white",borderRadius:12,padding:"16px 10px"}}><div style={{fontSize:24,fontWeight:900,letterSpacing:2}}>RENACLI</div><div style={{fontSize:16,fontWeight:700,marginTop:6}}>Solicitud de transferencia directa</div></header>
  <p style={{fontWeight:800,margin:"14px 0 8px"}}>RNC-447052</p>
@@ -167,6 +174,7 @@ function TransferenciaRealPrivada({prueba,dispositivoId,actualizar}:{prueba:Prue
   {error&&<p role="alert" style={{color:"#991b1b",fontSize:14}}>{error}</p>}
   <button type="submit" disabled={enviando} style={{...boton,opacity:enviando?0.65:1}}>{enviando?"Registrando…":"Informar transferencia realizada"}</button>
   <p style={{fontSize:12,color:"#475569"}}>El aviso de transferencia no equivale a un pago acreditado.</p>
+  <button type="button" onClick={()=>setAbierta(false)} style={{...boton,background:"#e2e8f0",color:"#173b65",marginTop:8}}>Volver</button>
  </form>
  </>}
  </section>
