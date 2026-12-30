@@ -12,8 +12,8 @@ export const metadata: Metadata = {
  applicationName: "RENACLI piloto",
  manifest: "/icono-piloto/manifest.webmanifest",
  icons: {
-  icon: [{url:"/icono-piloto-192.png",sizes:"192x192",type:"image/png"},{url:"/icono-piloto-512.png",sizes:"512x512",type:"image/png"}],
-  apple: [{url:"/icono-piloto-192.png",sizes:"192x192",type:"image/png"}]
+  icon: [{url:"/icono-piloto-v2-192.png",sizes:"192x192",type:"image/png"},{url:"/icono-piloto-v2-512.png",sizes:"512x512",type:"image/png"}],
+  apple: [{url:"/icono-piloto-v2-192.png",sizes:"192x192",type:"image/png"}]
  },
  robots: {index:false,follow:false},
  appleWebApp: {capable:true,title:"RENACLI piloto"},

@@ -11,19 +11,19 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/icono-piloto-192.png",
+      "src": "/icono-piloto-v2-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icono-piloto-512.png",
+      "src": "/icono-piloto-v2-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icono-piloto-maskable.png",
+      "src": "/icono-piloto-v2-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
