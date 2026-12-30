@@ -81,7 +81,7 @@ export async function GET(request:Request){
   let laboratorioPago:{id:string;importe:number;estado:string;alias:string;titular:string;comprobante:string|null}|null=null
   if(id===3&&m.numero_matricula==="RNC-447052"&&m.estado==="vigente"&&!pago.data.pendiente&&!pago.data.bloqueado){
    const lab=await db.from("renacli_laboratorio_matriculados").select("matricula,titular_matricula").eq("titular_matricula",m.numero_matricula).maybeSingle()
-   if(!lab.error&&lab.data?.titular_matricula===m.numero_matricula){
+   if(!lab.error&&lab.data&&lab.data.titular_matricula===m.numero_matricula){
     const solicitud=await db.from("renacli_laboratorio_pagos").select("id,importe,estado,comprobante").eq("matricula",lab.data.matricula).eq("transferencia_real",true).order("creado_en",{ascending:false}).limit(1).maybeSingle()
     const o=solicitud.data
     if(!solicitud.error&&o&&["pendiente","informada","acreditada"].includes(o.estado)&&Number(o.importe)===1){
