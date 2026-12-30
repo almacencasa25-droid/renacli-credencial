@@ -118,7 +118,7 @@ export async function POST(request:Request){
   if(b.accion==="informar_prueba_real"){
    if(process.env.VERCEL_ENV!=="production"||id!==3)return json({ok:false},403)
    const referencia=typeof b.referencia==="string"?b.referencia.trim():""
-   const medio=b.medio==="mp"?"Mercado Pago":b.medio==="otro"?"Otro banco o billetera":null
+   const medio=b.medio==="mp"?"Mercado Pago":b.medio==="otro"?"Otro banco o billetera":b.medio==="directa"?"Transferencia directa (origen no declarado)":null
    const avisoId=typeof b.mensaje_id==="string"?b.mensaje_id:""
    if(!/^[0-9a-f-]{36}$/i.test(avisoId)||!/^[A-Za-z0-9_-]{4,100}$/.test(referencia)||!medio||b.confirmar!==true)return json({ok:false,mensaje:"Revisá la referencia de la operación y confirmá."},400)
    const [cred,mat,pago]=await Promise.all([

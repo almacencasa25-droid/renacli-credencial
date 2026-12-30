@@ -116,11 +116,7 @@ function SimulacionPagoExistente({tecnico,prueba,salir}:{tecnico:Tecnico;prueba:
 }
 
 type PruebaTransferenciaReal={id:string;importe:number;alias:string;titular:string;informada:boolean}
-type MedioTransferencia="mp"|"otro"
-
 function TransferenciaRealPrivada({prueba,dispositivoId,actualizar}:{prueba:PruebaTransferenciaReal;dispositivoId:string;actualizar:()=>void}){
- const [medio,setMedio]=useState<MedioTransferencia|null>(null)
- const [paso,setPaso]=useState<"elegir"|"datos"|"informar">("elegir")
  const [referencia,setReferencia]=useState("")
  const [confirmar,setConfirmar]=useState(false)
  const [copiado,setCopiado]=useState("")
@@ -129,47 +125,49 @@ function TransferenciaRealPrivada({prueba,dispositivoId,actualizar}:{prueba:Prue
  const [informadaLocal,setInformadaLocal]=useState(false)
  const informada=prueba.informada||informadaLocal
  const monto=new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"}).format(prueba.importe)
- const boton={display:"block",width:"100%",boxSizing:"border-box",padding:"15px 12px",marginTop:12,border:0,borderRadius:11,background:"#173b65",color:"white",fontSize:16,fontWeight:800,textAlign:"center",textDecoration:"none",cursor:"pointer"} as const
- const secundario={...boton,background:"#f1f5f9",color:"#173b65",border:"1px solid #cbd5e1"} as const
+ const boton={display:"block",width:"100%",boxSizing:"border-box",padding:"15px 12px",marginTop:12,border:0,borderRadius:10,background:"#166534",color:"white",fontSize:16,fontWeight:800,textAlign:"center",cursor:"pointer"} as const
  const campo={width:"100%",boxSizing:"border-box",padding:12,border:"1px solid #94a3b8",borderRadius:8,background:"#f1f5f9",fontSize:16,marginTop:6} as const
- async function copiar(valor:string,nombre:string){
+ async function copiarAlias(){
   setCopiado("")
-  if(!valor)return
-  try{await navigator.clipboard.writeText(valor);setCopiado(nombre+" copiado");return}catch{}
+  try{await navigator.clipboard.writeText(prueba.alias);setCopiado("Alias copiado");return}catch{}
   const auxiliar=document.createElement("textarea")
-  auxiliar.value=valor;auxiliar.style.position="fixed";auxiliar.style.opacity="0";document.body.appendChild(auxiliar);auxiliar.select()
-  try{setCopiado(document.execCommand("copy")?nombre+" copiado":"No pudimos copiar. Seleccioná el dato y copialo manualmente.")}catch{setCopiado("No pudimos copiar. Seleccioná el dato y copialo manualmente.")}finally{auxiliar.remove()}
- }
- function elegir(m:MedioTransferencia){setMedio(m);setPaso("datos");setError("");void copiar(prueba.alias,"Alias")}
- function abrirMP(){
-  const web="https://www.mercadopago.com.ar/"
-  // Intent de Android limitado al paquete oficial; si la app no admite la URL, abrir el sitio.
-  if(/Android/i.test(navigator.userAgent)){
-   window.location.assign("intent://www.mercadopago.com.ar/#Intent;scheme=https;package=com.mercadopago.wallet;S.browser_fallback_url="+encodeURIComponent(web)+";end")
-  }else window.open(web,"_blank","noopener,noreferrer")
+  auxiliar.value=prueba.alias;auxiliar.style.position="fixed";auxiliar.style.opacity="0";document.body.appendChild(auxiliar);auxiliar.select()
+  try{setCopiado(document.execCommand("copy")?"Alias copiado":"Seleccioná el alias y copialo manualmente.")}catch{setCopiado("Seleccioná el alias y copialo manualmente.")}finally{auxiliar.remove()}
  }
  async function informar(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setError("")
   if(enviando)return
-  if(!medio||!/^[A-Za-z0-9_-]{4,100}$/.test(referencia.trim())||!confirmar){setError("Elegí el origen, ingresá una referencia válida (sin espacios) y confirmá.");return}
+  if(!/^[A-Za-z0-9_-]{4,100}$/.test(referencia.trim())||!confirmar){setError("Ingresá una referencia válida (sin espacios) y confirmá la transferencia.");return}
   setEnviando(true)
   try{
-   const r=await fetch("/api/avisos-credencial",{method:"POST",headers:{"Content-Type":"application/json","x-renacli-device-id":dispositivoId},body:JSON.stringify({accion:"informar_prueba_real",mensaje_id:prueba.id,referencia:referencia.trim(),medio,confirmar:true}),cache:"no-store"})
+   const r=await fetch("/api/avisos-credencial",{method:"POST",headers:{"Content-Type":"application/json","x-renacli-device-id":dispositivoId},body:JSON.stringify({accion:"informar_prueba_real",mensaje_id:prueba.id,referencia:referencia.trim(),medio:"directa",confirmar:true}),cache:"no-store"})
    const d=await r.json()
    if(!r.ok||!d.ok||d.informada!==true)throw Error(d.mensaje||"No se pudo registrar. Reintentá sin volver a transferir.")
    setInformadaLocal(true);actualizar()
   }catch(e){setError(e instanceof Error?e.message:"No se pudo registrar. Reintentá sin volver a transferir.")}
   finally{setEnviando(false)}
  }
- return <section aria-label="Pago de matrícula" style={{width:"100%",boxSizing:"border-box",marginTop:18,padding:16,borderRadius:14,background:"#f8fafc",border:"1px solid #93c5fd",color:"#172033",textAlign:"center"}}>
- <h2 style={{fontSize:21,color:"#173b65",margin:"0 0 12px"}}>Pago de matrícula</h2>
+ return <section aria-label="Solicitud de transferencia directa" style={{width:"100%",boxSizing:"border-box",marginTop:18,padding:16,borderRadius:14,background:"#fff",border:"1px solid #cbd5e1",color:"#172033",textAlign:"center"}}>
+ <header style={{background:"#173b65",color:"white",borderRadius:12,padding:"16px 10px"}}><div style={{fontSize:24,fontWeight:900,letterSpacing:2}}>RENACLI</div><div style={{fontSize:16,fontWeight:700,marginTop:6}}>Solicitud de transferencia directa</div></header>
+ <p style={{fontWeight:800,margin:"14px 0 8px"}}>RNC-447052</p>
  {informada?<><h3 style={{fontSize:20,color:"#166534"}}>Aviso de transferencia recibido</h3><p style={{fontWeight:700,color:"#92400e"}}>Pendiente de verificación administrativa.</p><p>Administración verificará el ingreso. No vuelvas a transferir.</p></>:<>
  <p style={{fontSize:13,marginBottom:4,color:"#475569"}}>Importe a transferir</p><div style={{fontSize:32,fontWeight:900,color:"#173b65",margin:"4px 0 14px"}}>{monto}</div>
- {paso==="elegir"&&<><h2 style={{fontSize:19}}>¿Desde dónde querés transferir?</h2><button style={{...boton,background:"#047cae"}} onClick={()=>elegir("mp")}>Transferir desde Mercado Pago</button><button style={{...boton,background:"#166534"}} onClick={()=>elegir("otro")}>Transferir desde otro banco o billetera</button><button style={secundario} onClick={()=>setPaso("informar")}>Ya realicé la transferencia</button></>}
- {paso==="datos"&&<><h2 style={{fontSize:19}}>{medio==="mp"?"Transferir desde Mercado Pago":"Transferir desde otro banco o billetera"}</h2><div style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:12,padding:14,textAlign:"left"}}><p style={{fontWeight:800,marginTop:0,color:"#173b65"}}>Cuenta recaudadora RENACLI</p><label style={{fontSize:13,fontWeight:700}}>Alias<input readOnly value={prueba.alias} onFocus={e=>e.target.select()} style={campo}/></label><button style={{...secundario,marginTop:8,padding:10}} onClick={()=>copiar(prueba.alias,"Alias")}>Copiar alias</button><p style={{fontSize:13,marginBottom:3}}>Titular bancario autorizado</p><strong style={{overflowWrap:"anywhere"}}>{prueba.titular}</strong><button style={{...secundario,padding:10}} onClick={()=>copiar(String(prueba.importe),"Importe")}>Copiar importe</button><p role="status" style={{fontSize:13,color:"#166534",marginBottom:0}}>{copiado}</p></div><p style={{fontSize:14,textAlign:"left"}}>Entrá a Transferir, pegá el alias, verificá el titular y cargá {monto}. Confirmá una sola vez.</p>
- {medio==="mp"?<><button style={{...boton,background:"#047cae"}} onClick={abrirMP}>Ir a Mercado Pago</button><p style={{fontSize:12,color:"#475569"}}>Si no se abre la aplicación, abrila manualmente desde tu teléfono. La transferencia se confirma allí, no en RENACLI.</p></>:<p style={{fontSize:13,color:"#475569"}}>Abrí tu banco o billetera desde el teléfono, elegí Transferir y pegá el alias copiado. Luego regresá acá.</p>}
- <button style={{...boton,background:"#166534"}} onClick={()=>setPaso("informar")}>Ya realicé la transferencia</button><button style={secundario} onClick={()=>setPaso("elegir")}>Cambiar origen</button></>}
- {paso==="informar"&&<form onSubmit={informar} style={{textAlign:"left"}}><h2 style={{fontSize:19}}>Informar transferencia</h2><label style={{fontSize:14,fontWeight:700}}>Origen de la transferencia<select required value={medio||""} onChange={e=>setMedio(e.target.value==="mp"?"mp":e.target.value==="otro"?"otro":null)} style={campo}><option value="">Elegí una opción</option><option value="mp">Mercado Pago</option><option value="otro">Otro banco o billetera</option></select></label><label style={{display:"block",marginTop:12,fontSize:14,fontWeight:700}}>ID o número de operación<input required value={referencia} maxLength={100} onChange={e=>setReferencia(e.target.value)} placeholder="Número del comprobante bancario" style={campo}/></label><label style={{display:"flex",alignItems:"flex-start",gap:8,marginTop:14,fontSize:14}}><input type="checkbox" required checked={confirmar} onChange={e=>setConfirmar(e.target.checked)}/>Confirmo que transferí {monto} a la cuenta indicada.</label>{error&&<p role="alert" style={{color:"#991b1b",fontSize:14}}>{error}</p>}<button type="submit" disabled={enviando} style={{...boton,background:"#166534",opacity:enviando ? 0.65 : 1}}>{enviando?"Registrando…":"Informar transferencia realizada"}</button><button type="button" style={secundario} onClick={()=>setPaso(medio?"datos":"elegir")}>Volver</button><p style={{fontSize:12,color:"#475569"}}>El número de operación no acredita el pago por sí solo.</p></form>}
+ <div style={{background:"#f1f5f9",border:"1px solid #cbd5e1",borderRadius:12,padding:14,textAlign:"left"}}>
+  <p style={{fontWeight:800,marginTop:0,color:"#173b65"}}>Cuenta recaudadora RENACLI</p>
+  <label style={{fontSize:13,fontWeight:700}}>Alias de transferencia<input readOnly value={prueba.alias} onFocus={e=>e.target.select()} style={{...campo,background:"white",fontWeight:800}}/></label>
+  <button type="button" onClick={copiarAlias} style={{...boton,background:"#173b65",padding:10,marginTop:8,fontSize:14}}>Copiar alias</button>
+  {copiado&&<p role="status" style={{fontSize:13,color:"#166534"}}>{copiado}</p>}
+  <p style={{fontSize:13,marginBottom:3,color:"#475569"}}>Titular bancario autorizado</p><strong style={{overflowWrap:"anywhere"}}>{prueba.titular}</strong>
+ </div>
+ <p style={{fontSize:13,lineHeight:1.5,textAlign:"left"}}>Desde tu banco o billetera virtual elegí Transferir dinero, verificá el titular y el importe, y guardá el comprobante.</p>
+ <form onSubmit={informar} style={{textAlign:"left",borderTop:"1px solid #cbd5e1",paddingTop:14}}>
+  <h2 style={{fontSize:19,marginTop:0}}>¿Ya realizaste la transferencia?</h2>
+  <label style={{display:"block",fontSize:14,fontWeight:700}}>Número de operación<input required value={referencia} maxLength={100} onChange={e=>setReferencia(e.target.value)} placeholder="Ingresá el número de comprobante" style={campo}/></label>
+  <label style={{display:"flex",alignItems:"flex-start",gap:8,marginTop:14,fontSize:14}}><input type="checkbox" required checked={confirmar} onChange={e=>setConfirmar(e.target.checked)}/>Confirmo que realicé la transferencia por el importe indicado.</label>
+  {error&&<p role="alert" style={{color:"#991b1b",fontSize:14}}>{error}</p>}
+  <button type="submit" disabled={enviando} style={{...boton,opacity:enviando?0.65:1}}>{enviando?"Registrando…":"Informar transferencia realizada"}</button>
+  <p style={{fontSize:12,color:"#475569"}}>El aviso de transferencia no equivale a un pago acreditado.</p>
+ </form>
  </>}
  </section>
 }
