@@ -115,6 +115,67 @@ function SimulacionPagoExistente({tecnico,prueba,salir}:{tecnico:Tecnico;prueba:
  <button type="button" style={{...boton,background:"#475569"}} onClick={salir}>Salir de la prueba · Volver a mi credencial</button></section></main>
 }
 
+type PruebaTransferenciaReal={id:string;importe:number;alias:string;titular:string;informada:boolean}
+type MedioTransferencia="mp"|"otro"
+
+function TransferenciaRealPrivada({tecnico,prueba,dispositivoId,salir,actualizar}:{tecnico:Tecnico;prueba:PruebaTransferenciaReal;dispositivoId:string;salir:()=>void;actualizar:()=>void}){
+ const [medio,setMedio]=useState<MedioTransferencia|null>(null)
+ const [paso,setPaso]=useState<"elegir"|"datos"|"informar">("elegir")
+ const [referencia,setReferencia]=useState("")
+ const [confirmar,setConfirmar]=useState(false)
+ const [copiado,setCopiado]=useState("")
+ const [error,setError]=useState("")
+ const [enviando,setEnviando]=useState(false)
+ const [informadaLocal,setInformadaLocal]=useState(false)
+ const informada=prueba.informada||informadaLocal
+ const monto=new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS"}).format(prueba.importe)
+ const boton={display:"block",width:"100%",boxSizing:"border-box",padding:"15px 12px",marginTop:12,border:0,borderRadius:11,background:"#173b65",color:"white",fontSize:16,fontWeight:800,textAlign:"center",textDecoration:"none",cursor:"pointer"} as const
+ const secundario={...boton,background:"#f1f5f9",color:"#173b65",border:"1px solid #cbd5e1"} as const
+ const campo={width:"100%",boxSizing:"border-box",padding:12,border:"1px solid #94a3b8",borderRadius:8,background:"#f1f5f9",fontSize:16,marginTop:6} as const
+ async function copiar(valor:string,nombre:string){
+  setCopiado("")
+  if(!valor)return
+  try{await navigator.clipboard.writeText(valor);setCopiado(nombre+" copiado");return}catch{}
+  const auxiliar=document.createElement("textarea")
+  auxiliar.value=valor;auxiliar.style.position="fixed";auxiliar.style.opacity="0";document.body.appendChild(auxiliar);auxiliar.select()
+  try{setCopiado(document.execCommand("copy")?nombre+" copiado":"No pudimos copiar. Seleccioná el dato y copialo manualmente.")}catch{setCopiado("No pudimos copiar. Seleccioná el dato y copialo manualmente.")}finally{auxiliar.remove()}
+ }
+ function elegir(m:MedioTransferencia){setMedio(m);setPaso("datos");setError("");void copiar(prueba.alias,"Alias")}
+ function abrirMP(){
+  const web="https://www.mercadopago.com.ar/"
+  // Intent de Android limitado al paquete oficial; si la app no admite la URL, abrir el sitio.
+  if(/Android/i.test(navigator.userAgent)){
+   window.location.assign("intent://www.mercadopago.com.ar/#Intent;scheme=https;package=com.mercadopago.wallet;S.browser_fallback_url="+encodeURIComponent(web)+";end")
+  }else window.open(web,"_blank","noopener,noreferrer")
+ }
+ async function informar(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();setError("")
+  if(enviando)return
+  if(!medio||!/^[A-Za-z0-9_-]{4,100}$/.test(referencia.trim())||!confirmar){setError("Elegí el origen, ingresá una referencia válida (sin espacios) y confirmá.");return}
+  setEnviando(true)
+  try{
+   const r=await fetch("/api/avisos-credencial",{method:"POST",headers:{"Content-Type":"application/json","x-renacli-device-id":dispositivoId},body:JSON.stringify({accion:"informar_prueba_real",mensaje_id:prueba.id,referencia:referencia.trim(),medio,confirmar:true}),cache:"no-store"})
+   const d=await r.json()
+   if(!r.ok||!d.ok||d.informada!==true)throw Error(d.mensaje||"No se pudo registrar. Reintentá sin volver a transferir.")
+   setInformadaLocal(true);actualizar()
+  }catch(e){setError(e instanceof Error?e.message:"No se pudo registrar. Reintentá sin volver a transferir.")}
+  finally{setEnviando(false)}
+ }
+ return <main style={{minHeight:"100dvh",padding:18,display:"grid",placeItems:"center",background:"#eef5fa",color:"#172033"}}><section style={{width:"100%",boxSizing:"border-box",maxWidth:440,padding:20,borderRadius:18,background:"white",boxShadow:"0 8px 30px #102d4522",textAlign:"center"}}>
+ <div style={{background:"#0b3553",borderRadius:12,padding:12}}><LogoInstitucional fondoOscuro/></div>
+ <p style={{padding:10,borderRadius:8,background:"#fff7ed",color:"#9a3412",fontWeight:800,fontSize:13}}>PRUEBA PRIVADA · TRANSFERENCIA REAL</p>
+ <p style={{fontSize:14,fontWeight:700}}>{tecnico.matricula}</p>
+ {informada?<><h1 style={{fontSize:24,color:"#166534"}}>Aviso recibido</h1><p style={{fontWeight:700,color:"#92400e"}}>Pendiente de verificar el ingreso real.</p><p>No vuelvas a transferir. El aviso de prueba quedó registrado por separado y no cambia el estado de tu matrícula.</p></>:<>
+ <p style={{fontSize:14,marginBottom:4,color:"#475569"}}>Importe único de prueba</p><h1 style={{fontSize:36,color:"#173b65",margin:"4px 0 18px"}}>{monto}</h1>
+ {paso==="elegir"&&<><h2 style={{fontSize:19}}>¿Desde dónde querés transferir?</h2><button style={{...boton,background:"#047cae"}} onClick={()=>elegir("mp")}>Transferir desde Mercado Pago</button><button style={{...boton,background:"#166534"}} onClick={()=>elegir("otro")}>Transferir desde otro banco o billetera</button><button style={secundario} onClick={()=>setPaso("informar")}>Ya realicé la transferencia</button><p style={{fontSize:13,color:"#64748b"}}>No es un cobro por link ni una renovación. Tu matrícula sigue vigente.</p></>}
+ {paso==="datos"&&<><h2 style={{fontSize:19}}>{medio==="mp"?"Transferir desde Mercado Pago":"Transferir desde otro banco o billetera"}</h2><div style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:12,padding:14,textAlign:"left"}}><p style={{fontWeight:800,marginTop:0,color:"#173b65"}}>Cuenta recaudadora RENACLI</p><label style={{fontSize:13,fontWeight:700}}>Alias<input readOnly value={prueba.alias} onFocus={e=>e.target.select()} style={campo}/></label><button style={{...secundario,marginTop:8,padding:10}} onClick={()=>copiar(prueba.alias,"Alias")}>Copiar alias</button><p style={{fontSize:13,marginBottom:3}}>Titular bancario autorizado</p><strong style={{overflowWrap:"anywhere"}}>{prueba.titular}</strong><button style={{...secundario,padding:10}} onClick={()=>copiar(String(prueba.importe),"Importe")}>Copiar importe</button><p role="status" style={{fontSize:13,color:"#166534",marginBottom:0}}>{copiado}</p></div><p style={{fontSize:14,textAlign:"left"}}>Entrá a Transferir, pegá el alias, verificá el titular y cargá {monto}. Confirmá una sola vez.</p>
+ {medio==="mp"?<><button style={{...boton,background:"#047cae"}} onClick={abrirMP}>Ir a Mercado Pago</button><p style={{fontSize:12,color:"#475569"}}>Si no se abre la aplicación, abrila manualmente desde tu teléfono. La transferencia se confirma allí, no en RENACLI.</p></>:<p style={{fontSize:13,color:"#475569"}}>Abrí tu banco o billetera desde el teléfono, elegí Transferir y pegá el alias copiado. Luego regresá acá.</p>}
+ <button style={{...boton,background:"#166534"}} onClick={()=>setPaso("informar")}>Ya realicé la transferencia</button><button style={secundario} onClick={()=>setPaso("elegir")}>Cambiar origen</button></>}
+ {paso==="informar"&&<form onSubmit={informar} style={{textAlign:"left"}}><h2 style={{fontSize:19}}>Informar transferencia</h2><label style={{fontSize:14,fontWeight:700}}>Origen de la transferencia<select required value={medio||""} onChange={e=>setMedio(e.target.value==="mp"?"mp":e.target.value==="otro"?"otro":null)} style={campo}><option value="">Elegí una opción</option><option value="mp">Mercado Pago</option><option value="otro">Otro banco o billetera</option></select></label><label style={{display:"block",marginTop:12,fontSize:14,fontWeight:700}}>ID o número de operación<input required value={referencia} maxLength={100} onChange={e=>setReferencia(e.target.value)} placeholder="Número del comprobante bancario" style={campo}/></label><label style={{display:"flex",alignItems:"flex-start",gap:8,marginTop:14,fontSize:14}}><input type="checkbox" required checked={confirmar} onChange={e=>setConfirmar(e.target.checked)}/>Confirmo que transferí {monto} a la cuenta indicada.</label>{error&&<p role="alert" style={{color:"#991b1b",fontSize:14}}>{error}</p>}<button type="submit" disabled={enviando} style={{...boton,background:"#166534",opacity:enviando ? 0.65 : 1}}>{enviando?"Registrando…":"Informar transferencia realizada"}</button><button type="button" style={secundario} onClick={()=>setPaso(medio?"datos":"elegir")}>Volver</button><p style={{fontSize:12,color:"#475569"}}>El número de operación no acredita el pago por sí solo.</p></form>}
+ </>}
+ <button type="button" onClick={salir} style={{...secundario,marginTop:20}}>Volver a mi credencial</button></section></main>
+}
+
 type Tecnico = {
   registroProvisorio?: boolean
   bloqueoEconomico?: boolean
@@ -602,9 +663,10 @@ export default function HomePage() {
   const [tramiteCerrado,setTramiteCerrado]=useState(false)
   const [tecnico, setTecnico] =
     useState<Tecnico | null>(null)
-  const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;provisorio?:boolean;vista_disponible?:boolean;vence_beneficio?:string|null;enlaces:{importe:number;enlace:string|null;transferenciaInformada:boolean;vence?:string|null;desvinculacionVence?:string|null;arancel?:number|null;descuento?:number;vencida?:boolean;enlaceComprobante?:string|null}[];mensajes:MensajePrivado[];pruebaPago:PruebaPago|null;consultado:number}|null>(null)
+  const [pago,setPago]=useState<{id:number;pendiente:boolean;bloqueado:boolean;limite:string|null;provisorio?:boolean;vista_disponible?:boolean;vence_beneficio?:string|null;enlaces:{importe:number;enlace:string|null;transferenciaInformada:boolean;vence?:string|null;desvinculacionVence?:string|null;arancel?:number|null;descuento?:number;vencida?:boolean;enlaceComprobante?:string|null}[];mensajes:MensajePrivado[];pruebaPago:PruebaPago|null;pruebaReal:PruebaTransferenciaReal|null;consultado:number}|null>(null)
   const [simulacionAlta,setSimulacionAlta]=useState(false)
   const [simulacionPago,setSimulacionPago]=useState(false)
+  const [transferenciaReal,setTransferenciaReal]=useState(false)
   const [vistaHasta,setVistaHasta]=useState<{id:number;fin:number}|null>(null)
   const [vistaOcupada,setVistaOcupada]=useState(false)
   const [vistaError,setVistaError]=useState("")
@@ -622,7 +684,7 @@ export default function HomePage() {
   }
   const [errorPago,setErrorPago]=useState(false)
   const [reintentoPago,setReintentoPago]=useState(0)
-  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(r.ok&&d.ok&&d.tramiteCerrado===true){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setTramiteCerrado(true)}return}if(r.status===401){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setMensaje(d.pagoVencido?"Plazo de pago vencido. Tu teléfono fue desvinculado. Si ya abonaste, enviá el comprobante a RENACLI.":"La vinculación ya no está activa. Consultá con RENACLI.");setTipoMensaje("error")}return}if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){if((tecnico?.bloqueoEconomico||tecnico?.registroProvisorio)&&d.pago.bloqueado===false){window.location.reload();return}setPago({id,...d.pago,enlaces:d.pendientes,mensajes:Array.isArray(d.mensajes)?d.mensajes:[],pruebaPago:typeof d.pruebaPago?.importe==="number"&&Number.isFinite(d.pruebaPago.importe)&&d.pruebaPago.importe>0?{importe:d.pruebaPago.importe}:null,consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,tecnico?.bloqueoEconomico,tecnico?.registroProvisorio,dispositivoId,reintentoPago])
+  useEffect(()=>{if(!tecnico?.id||!dispositivoId)return;let activo=true,ocupado=false;const id=tecnico.id;async function consultar(){if(!activo||ocupado)return;ocupado=true;try{const r=await fetch("/api/avisos-credencial",{cache:"no-store",headers:{"x-renacli-device-id":dispositivoId},signal:AbortSignal.timeout(12000)});const d=await r.json();if(r.ok&&d.ok&&d.tramiteCerrado===true){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setTramiteCerrado(true)}return}if(r.status===401){if(activo){setTecnico(null);setPago(null);setVistaHasta(null);setMensaje(d.pagoVencido?"Plazo de pago vencido. Tu teléfono fue desvinculado. Si ya abonaste, enviá el comprobante a RENACLI.":"La vinculación ya no está activa. Consultá con RENACLI.");setTipoMensaje("error")}return}if(!r.ok||!d.ok||typeof d.pago?.pendiente!=="boolean"||typeof d.pago?.bloqueado!=="boolean"||!Array.isArray(d.pendientes))throw Error();if(activo){if((tecnico?.bloqueoEconomico||tecnico?.registroProvisorio)&&d.pago.bloqueado===false){window.location.reload();return}setPago({id,...d.pago,enlaces:d.pendientes,mensajes:Array.isArray(d.mensajes)?d.mensajes:[],pruebaPago:typeof d.pruebaPago?.importe==="number"&&Number.isFinite(d.pruebaPago.importe)&&d.pruebaPago.importe>0?{importe:d.pruebaPago.importe}:null,pruebaReal:d.pruebaReal&&typeof d.pruebaReal.id==="string"&&d.pruebaReal.importe===1&&typeof d.pruebaReal.alias==="string"&&typeof d.pruebaReal.titular==="string"&&typeof d.pruebaReal.informada==="boolean"?d.pruebaReal:null,consultado:Date.now()});setErrorPago(false)}}catch{if(activo)setErrorPago(true)}finally{ocupado=false}}void consultar();const timer=window.setInterval(consultar,15000);window.addEventListener("focus",consultar);document.addEventListener("visibilitychange",consultar);return()=>{activo=false;clearInterval(timer);window.removeEventListener("focus",consultar);document.removeEventListener("visibilitychange",consultar)}},[tecnico?.id,tecnico?.bloqueoEconomico,tecnico?.registroProvisorio,dispositivoId,reintentoPago])
   const pagoActual=pago?.id===tecnico?.id?pago:null
   const pagoPendiente=pagoActual?.pendiente===true
   const pagoBloqueado=!!(pagoActual&&(pagoActual.bloqueado||(pagoActual.pendiente&&pagoActual.limite&&Date.now()>=Date.parse(pagoActual.limite))))
@@ -1454,6 +1516,8 @@ export default function HomePage() {
 
   if(tramiteCerrado)return <main style={{minHeight:"100dvh",background:"#fff1f2",padding:20,display:"grid",placeItems:"center",color:"#172033"}}><section style={{width:"100%",maxWidth:440,background:"white",borderRadius:18,padding:24,textAlign:"center",boxShadow:"0 8px 30px #102d4522"}}><div style={{background:"#0b3553",borderRadius:12,padding:12}}><LogoInstitucional fondoOscuro/></div><h1 style={{fontSize:23,color:"#991b1b"}}>MATRÍCULA NO ASIGNADA</h1><p>Tu trámite de matriculación fue cerrado. El número reservado ha sido liberado y ya no está asignado a tu nombre.</p><p>Para matricularte nuevamente, iniciá un nuevo trámite con los requisitos y aranceles vigentes.</p><p>Si abonaste antes del cierre, contactá a Administración y presentá el comprobante. No vuelvas a pagar sin consultar.</p><a href="https://www.renacli.com.ar/" style={{display:"block",background:"#173b65",color:"white",padding:14,borderRadius:9,textDecoration:"none",fontWeight:800}}>Iniciar nuevo trámite</a><a href="https://www.renacli.com.ar/#contacto" style={{display:"block",marginTop:16,color:"#173b65"}}>Contactar a RENACLI</a><button type="button" onClick={()=>{setTramiteCerrado(false);setConsentimientoGuardado(false);setRequiereConsentimiento(false)}} style={{marginTop:16,border:0,background:"transparent",color:"#173b65",textDecoration:"underline"}}>Vincular una nueva credencial</button></section></main>
 
+  const pruebaRealDisponible=tecnico?.id===3&&tecnico?.matricula==="RNC-447052"&&!!pagoActual?.pruebaReal&&!errorPago&&!pagoActual.pendiente&&!pagoActual.bloqueado&&Date.now()-pagoActual.consultado<=45000
+  if(tecnico&&consentimientoGuardado&&pruebaRealDisponible&&transferenciaReal&&pagoActual?.pruebaReal)return <TransferenciaRealPrivada tecnico={tecnico} prueba={pagoActual.pruebaReal} dispositivoId={dispositivoId} salir={()=>setTransferenciaReal(false)} actualizar={()=>setReintentoPago(n=>n+1)}/>
   const pruebaPagoDisponible=tecnico?.matricula==="RNC-447052"&&!!pagoActual?.pruebaPago&&!errorPago&&!pagoActual.pendiente&&!pagoActual.bloqueado&&Date.now()-pagoActual.consultado<=45000
   if(tecnico&&consentimientoGuardado&&pruebaPagoDisponible&&simulacionPago&&pagoActual?.pruebaPago)return <SimulacionPagoExistente tecnico={tecnico} prueba={pagoActual.pruebaPago} salir={()=>setSimulacionPago(false)}/>
   const pruebaAltaDisponible=tecnico?.matricula==="RNC-447052"&&!!pagoActual&&!errorPago&&!pagoActual.pendiente&&!pagoActual.bloqueado&&Date.now()-pagoActual.consultado<=45000&&pagoActual.mensajes.some(m=>m.titulo==="PRUEBA INTERNA · SIMULAR ALTA")
@@ -1718,7 +1782,8 @@ export default function HomePage() {
             </div>
 
             {pagoActual&&<MensajesPrivados mensajes={pagoActual.mensajes} dispositivoId={dispositivoId}/>}
-            {pruebaPagoDisponible&&<button type="button" onClick={()=>setSimulacionPago(true)} style={{width:"100%",padding:14,margin:"12px 0",borderRadius:9,border:"2px solid #ea580c",background:"#fff7ed",color:"#9a3412",fontWeight:800}}>Probar pago desde la app</button>}
+            {pruebaRealDisponible&&<button type="button" onClick={()=>setTransferenciaReal(true)} style={{width:"100%",padding:14,margin:"12px 0",borderRadius:9,border:"2px solid #047cae",background:"#eff6ff",color:"#173b65",fontWeight:800}}>{pagoActual?.pruebaReal?.informada?"Ver aviso de transferencia de prueba":"Probar transferencia real · $1"}</button>}
+            {pruebaPagoDisponible&&!pruebaRealDisponible&&<button type="button" onClick={()=>setSimulacionPago(true)} style={{width:"100%",padding:14,margin:"12px 0",borderRadius:9,border:"2px solid #ea580c",background:"#fff7ed",color:"#9a3412",fontWeight:800}}>Probar pago desde la app</button>}
             {pruebaAltaDisponible&&<button type="button" onClick={()=>setSimulacionAlta(true)} style={{width:"100%",padding:14,margin:"12px 0",borderRadius:9,border:"2px solid #ea580c",background:"#fff7ed",color:"#9a3412",fontWeight:800}}>Iniciar prueba de matrícula provisoria</button>}
             {pagoPendiente&&<div role="status" style={{marginTop:14,padding:14,borderRadius:12,background:"#fff7ed",border:"2px solid #ea580c",color:"#9a3412",fontWeight:700}}>Descarga de certificados y credenciales PDF inhabilitada hasta la acreditación del pago. {pagoActual?.limite&&"Bloqueo de acceso: "+new Date(pagoActual.limite).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})}</div>}
             <AvisosCredencial dispositivoId={dispositivoId} matriculadoId={tecnico.id} matricula={tecnico.matricula} consentimientoGuardado={consentimientoGuardado} reglamento={textoReglamento} privacidad={textoPrivacidad}>

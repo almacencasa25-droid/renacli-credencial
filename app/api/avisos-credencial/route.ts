@@ -6,6 +6,9 @@ import { createHmac, timingSafeEqual } from "node:crypto"
 export const dynamic="force-dynamic"
 export const runtime="nodejs"
 const headers={"Cache-Control":"private, no-store"}
+const TITULO_PRUEBA_REAL="PRUEBA PRIVADA · TRANSFERENCIA REAL"
+const TITULO_PRUEBA_INFORMADA="PRUEBA PRIVADA · TRANSFERENCIA INFORMADA"
+const IMPORTE_PRUEBA_REAL=1
 function json(data:unknown,status=200){return NextResponse.json(data,{status,headers})}
 export async function GET(request:Request){
  try{
@@ -77,7 +80,21 @@ export async function GET(request:Request){
    const importe=Number(tarifa.data?.importe)
    if(!tarifa.error&&Number.isFinite(importe)&&importe>0)pruebaPago={importe}
   }
-  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago})
+  let pruebaReal:{id:string;importe:number;alias:string;titular:string;informada:boolean}|null=null
+  if(id===3&&m.numero_matricula==="RNC-447052"&&m.estado==="vigente"&&!pago.data.pendiente&&!pago.data.bloqueado&&!individuales.error){
+   const aviso=individuales.data?.find(a=>a.titulo===TITULO_PRUEBA_REAL||a.titulo===TITULO_PRUEBA_INFORMADA)
+   if(aviso){
+    const informada=aviso.titulo===TITULO_PRUEBA_INFORMADA
+    if(informada)pruebaReal={id:aviso.id,importe:IMPORTE_PRUEBA_REAL,alias:"",titular:"",informada:true}
+    else{
+     const cuenta=await db.from("renacli_transferencia_config").select("alias,titular").eq("id",1).maybeSingle()
+     const alias=String(cuenta.data?.alias||""),titular=String(cuenta.data?.titular||"")
+     // La prueba real es exclusivamente para el titular de la cuenta configurada.
+     if(!cuenta.error&&/^[A-Za-z0-9.-]{6,20}$/.test(alias)&&/claudio/i.test(titular)&&/soto/i.test(titular))pruebaReal={id:aviso.id,importe:IMPORTE_PRUEBA_REAL,alias,titular,informada:false}
+    }
+   }
+  }
+  return json({ok:true,pago:pago.data,pendientes:pago.data.pendiente?pendientes:[],aceptado,autorizaPublicacion:m.autoriza_publicacion===true,mensajes,pruebaPago,pruebaReal})
  }catch{return json({ok:false},503)}
 }
 
@@ -95,8 +112,34 @@ export async function POST(request:Request){
   const expected=createHmac("sha256",secret).update(id+":"+device).digest()
   if(!timingSafeEqual(Buffer.from(signature,"hex"),expected))return json({ok:false},401)
   const b=await request.json()
-  if(!b||!["vista_provisoria","leer_aviso","publicacion"].includes(b.accion))return json({ok:false},400)
+  if(!b||!["vista_provisoria","leer_aviso","publicacion","informar_prueba_real"].includes(b.accion))return json({ok:false},400)
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}})
+  if(b.accion==="informar_prueba_real"){
+   if(process.env.VERCEL_ENV!=="production"||id!==3)return json({ok:false},403)
+   const referencia=typeof b.referencia==="string"?b.referencia.trim():""
+   const medio=b.medio==="mp"?"Mercado Pago":b.medio==="otro"?"Otro banco o billetera":null
+   const avisoId=typeof b.mensaje_id==="string"?b.mensaje_id:""
+   if(!/^[0-9a-f-]{36}$/i.test(avisoId)||!/^[A-Za-z0-9_-]{4,100}$/.test(referencia)||!medio||b.confirmar!==true)return json({ok:false,mensaje:"Revisá la referencia de la operación y confirmá."},400)
+   const [cred,mat,pago]=await Promise.all([
+    db.from("credenciales_app_tecnico").select("habilitada,dispositivo_id").eq("matriculado_id",id).maybeSingle(),
+    db.from("matriculados").select("numero_matricula,estado").eq("id",id).maybeSingle(),
+    db.rpc("renacli_estado_pago_acceso",{p_id:id})
+   ])
+   if(cred.error||mat.error||pago.error)return json({ok:false},503)
+   if(!cred.data?.habilitada||cred.data.dispositivo_id!==device||mat.data?.numero_matricula!=="RNC-447052"||mat.data.estado!=="vigente"||pago.data?.pendiente!==false||pago.data?.bloqueado!==false)return json({ok:false},403)
+   const ahora=new Date().toISOString()
+   // Registro separado de la contabilidad: no genera orden de pago, deuda ni comprobante.
+   const mensaje="Aviso de transferencia real de prueba · ARS "+IMPORTE_PRUEBA_REAL+". Origen: "+medio+". Referencia declarada: "+referencia+". Recibido: "+ahora+". Pendiente de verificar el ingreso; no acredita una matrícula ni emite comprobante."
+   const {data,error}=await db.from("renacli_mensajes_privados").update({titulo:TITULO_PRUEBA_INFORMADA,mensaje})
+    .eq("id",avisoId).eq("alcance","individual").eq("matriculado_id",id).eq("matricula","RNC-447052").eq("titulo",TITULO_PRUEBA_REAL).eq("activo",true).gt("vence_en",ahora).select("id")
+   if(error)return json({ok:false,mensaje:"No se pudo registrar el aviso. Reintentá sin volver a transferir."},503)
+   if(!data?.length){
+    const anterior=await db.from("renacli_mensajes_privados").select("id").eq("id",avisoId).eq("alcance","individual").eq("matriculado_id",id).eq("matricula","RNC-447052").eq("titulo",TITULO_PRUEBA_INFORMADA).maybeSingle()
+    if(!anterior.error&&anterior.data)return json({ok:true,informada:true})
+    return json({ok:false,mensaje:"La prueba venció. No vuelvas a transferir."},409)
+   }
+   return json({ok:true,informada:true})
+  }
   if(b.accion==="publicacion"){
    if(process.env.VERCEL_ENV==="preview")return json({ok:false,mensaje:"Los cambios no están disponibles en vista previa."},403)
    if(typeof b.autoriza!=="boolean"||b.confirmar!==true)return json({ok:false,mensaje:"Confirmá expresamente tu decisión."},400)
