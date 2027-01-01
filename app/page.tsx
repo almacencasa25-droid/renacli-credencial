@@ -580,6 +580,8 @@ export default function HomePage() {
     comprobandoSesion,
     setComprobandoSesion,
   ] = useState(true)
+  const [errorSesion, setErrorSesion] = useState(false)
+  const [reintentoSesion, setReintentoSesion] = useState(0)
 
   const [mensaje, setMensaje] = useState("")
   const [tipoMensaje, setTipoMensaje] = useState<
@@ -812,68 +814,81 @@ export default function HomePage() {
       return
     }
 
+    let activo = true
+
     async function comprobarSesion() {
-      try {
-        const respuesta = await fetch(
-          "/api/sesion",
-          {
+      setComprobandoSesion(true)
+      setErrorSesion(false)
+
+      // Un fallo de red, respuesta incompleta o error de servidor no
+      // demuestra que la vinculación haya sido revocada.
+      for (let intento = 0; intento < 2 && activo; intento++) {
+        try {
+          const respuesta = await fetch("/api/sesion", {
             method: "GET",
             cache: "no-store",
-
+            credentials: "same-origin",
             headers: {
-              "x-renacli-device-id":
-                dispositivoId,
+              "x-renacli-device-id": dispositivoId,
             },
+            signal: AbortSignal.timeout(10000),
+          })
+
+          const resultado: ResultadoLogin = await respuesta.json()
+          if (!activo) return
+          if (!respuesta.ok || resultado.ok !== true) {
+            throw new Error("Comprobación de sesión no disponible")
           }
-        )
 
-        const resultado: ResultadoLogin =
-          await respuesta.json()
+          if (resultado.tramiteCerrado === true) {
+            setTecnico(null)
+            setPago(null)
+            setTramiteCerrado(true)
+          } else if (resultado.sesion === false) {
+            // Volver al formulario solo si el servidor confirma que no hay
+            // una sesión autorizada. No recrear ni sustituir vinculaciones.
+            if (resultado.mensaje) {
+              setMensaje(resultado.mensaje)
+              setTipoMensaje("error")
+            }
+          } else if (resultado.sesion === true && resultado.tecnico && resultado.consentimiento) {
+            if (resultado.declaracion?.ok === true) {
+              setDeclaracion({clave:resultado.tecnico.id+":"+resultado.tecnico.matricula+":"+dispositivoId,datos:resultado.declaracion})
+            }
+            setTecnico(resultado.tecnico)
+            setAutorizaPublicacionActual(resultado.consentimiento.autoriza_publicacion === true)
 
-        if(respuesta.ok&&resultado.ok&&resultado.tramiteCerrado===true){setTecnico(null);setPago(null);setTramiteCerrado(true);return}
-        if(respuesta.ok&&resultado.sesion===false&&resultado.mensaje){setMensaje(resultado.mensaje);setTipoMensaje("error");return}
-
-        if (
-          respuesta.ok &&
-          resultado.ok &&
-          resultado.sesion === true &&
-          resultado.tecnico &&
-          resultado.consentimiento
-        ) {
-          if (resultado.declaracion?.ok === true) {
-            setDeclaracion({clave:resultado.tecnico.id+":"+resultado.tecnico.matricula+":"+dispositivoId,datos:resultado.declaracion})
-          }
-          setTecnico(resultado.tecnico)
-
-          setAutorizaPublicacionActual(
-            resultado.consentimiento
-              .autoriza_publicacion === true
-          )
-
-          if (
-            resultado.consentimiento
-              .aceptado === true
-          ) {
-            setConsentimientoGuardado(true)
+            if (resultado.consentimiento.aceptado === true) {
+              setConsentimientoGuardado(true)
+            } else {
+              setActualizandoReglamento(true)
+              setRequiereConsentimiento(true)
+            }
           } else {
-            setActualizandoReglamento(true)
-            setRequiereConsentimiento(true)
+            throw new Error("Respuesta de sesión incompleta")
           }
+
+          setComprobandoSesion(false)
+          return
+        } catch (error) {
+          if (!activo) return
+          if (intento === 0) {
+            await new Promise<void>(resolve => window.setTimeout(resolve, 900))
+            continue
+          }
+          console.error("No se pudo comprobar la sesión:", error)
+          setErrorSesion(true)
+          setComprobandoSesion(false)
         }
-      } catch (error) {
-        console.error(
-          "No se pudo comprobar la sesión:",
-          error
-        )
-      } finally {
-        setComprobandoSesion(false)
       }
     }
 
-    comprobarSesion()
+    void comprobarSesion()
+    return () => { activo = false }
   }, [
     dispositivoListo,
     dispositivoId,
+    reintentoSesion,
   ])
 
   useEffect(() => {
@@ -1396,7 +1411,8 @@ export default function HomePage() {
   if (
     comprobandoSesion ||
     !dispositivoListo ||
-    mostrarInicio
+    mostrarInicio ||
+    errorSesion
   ) {
     return (
       <main
@@ -1426,13 +1442,28 @@ export default function HomePage() {
             <LogoInstitucional fondoOscuro />
           </div>
 
-          <p
-            style={{
-              color: "#64748b",
-            }}
-          >
-            Verificando credencial...
-          </p>
+          {errorSesion && !comprobandoSesion ? (
+            <>
+              <p role="alert" style={{ color: "#92400e", fontWeight: 700 }}>
+                No pudimos comprobar tu credencial en este momento.
+              </p>
+              <p style={{ color: "#64748b" }}>
+                Verificá tu conexión y volvé a intentar. No es necesario ingresar nuevamente tus datos mientras verificamos tu sesión.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setComprobandoSesion(true)
+                  setReintentoSesion(n => n + 1)
+                }}
+                style={{ width: "100%", padding: "13px", border: 0, borderRadius: "10px", background: "#075985", color: "white", fontWeight: 700 }}
+              >
+                Reintentar
+              </button>
+            </>
+          ) : (
+            <p style={{ color: "#64748b" }}>Verificando credencial...</p>
+          )}
         </section>
       </main>
     )

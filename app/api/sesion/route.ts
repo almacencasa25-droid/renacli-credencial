@@ -313,8 +313,9 @@ export async function GET(
         errorDispositivo
       )
 
-      return eliminarSesion(
-        "No se pudo verificar el dispositivo."
+      return NextResponse.json(
+        { ok: false, mensaje: "No se pudo verificar el dispositivo. Volvé a intentar." },
+        { status: 503, headers: { "Cache-Control": "private, no-store" } }
       )
     }
 
@@ -367,7 +368,10 @@ export async function GET(
         errorMatriculado
       )
 
-      return eliminarSesion()
+      return NextResponse.json(
+        { ok: false, mensaje: "No se pudo comprobar la credencial. Volvé a intentar." },
+        { status: 503, headers: { "Cache-Control": "private, no-store" } }
+      )
     }
 
     const pagoAcceso=await supabase.rpc("renacli_estado_pago_acceso",{p_id:matriculadoId})
